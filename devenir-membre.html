@@ -115,7 +115,7 @@
                 </div>
                 
                                 
-                <form method="post" action="https://cslmdb.up.railway.app/devenir-membre.php" id="formulaire-membre">
+                <form method="post" action="devenir-membre.php" id="formulaire-membre" enctype="multipart/form-data">
                     <div class="row">
                         <div class="col-md-6 mb-4">
                             <label for="prenom" class="form-label text-accent text-uppercase fw-bold">Prénom *</label>
@@ -180,6 +180,17 @@
                         </div>
                     </div>
                     
+                    <div class="mb-4">
+                        <label for="photo" class="form-label text-accent text-uppercase fw-bold">Photo d'identité pour votre carte de membre (facultatif)</label>
+                        <div class="d-flex align-items-center gap-3 flex-wrap">
+                            <img id="preview-photo-inscription" src="assets/default-avatar.svg" alt="Aperçu photo" class="rounded-3 border border-info" style="width:72px;height:86px;object-fit:cover;background:#0b2545;">
+                            <div class="flex-grow-1">
+                                <input type="file" class="form-control form-control-glass" id="photo" name="photo" accept="image/jpeg,image/png,image/webp">
+                                <div class="form-text text-muted small mt-1">Formats JPG, PNG ou WEBP (max 5 Mo). Cette photo apparaîtra sur votre carte officielle après validation.</div>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="row">
                         <div class="col-md-6 mb-4">
                             <label for="mot_de_passe" class="form-label text-accent text-uppercase fw-bold">Mot de passe *</label>

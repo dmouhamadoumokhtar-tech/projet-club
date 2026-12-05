@@ -8,6 +8,9 @@
 // Inclure les fichiers nécessaires
 require_once 'includes/db.php';
 require_once 'includes/fonctions.php';
+require_once 'includes/cartes_membres.php';
+
+cslmdb_assurer_schema_cartes($mysqli);
 
 // Démarrer la session
 session_start();
@@ -100,7 +103,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $erreurs['telephone'] = "Ce numéro de téléphone est déjà utilisé";
         }
 
-        // Si toujours pas d'erreurs, procéder à l'insertion
+        // Si toujours pas d'erreurs, gérer l'éventuelle photo puis procéder à l'insertion
+        if (empty($erreurs)) {
+            $photo_fichier = null;
+            if (isset($_FILES['photo']) && $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE) {
+                $upload_res = cslmdb_enregistrer_photo_membre($_FILES['photo']);
+                if (!$upload_res['ok']) {
+                    $erreurs['photo'] = $upload_res['erreur'];
+                } else {
+                    $photo_fichier = $upload_res['fichier'];
+                }
+            }
+        }
+
         if (empty($erreurs)) {
             // Hacher le mot de passe
             $mot_de_passe_hache = password_hash($mot_de_passe, PASSWORD_DEFAULT);
@@ -108,11 +123,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 // Préparer et exécuter la requête d'insertion
                 $stmt = $mysqli->prepare("
-                    INSERT INTO membres (nom, prenom, email, telephone, classe, serie, mot_de_passe, statut, date_candidature)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 'en_attente', NOW())
+                    INSERT INTO membres (nom, prenom, email, telephone, classe, serie, photo, mot_de_passe, statut, date_candidature)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', NOW())
                 ");
                 
-                $stmt->bind_param("sssssss", $nom, $prenom, $email, $telephone, $classe, $serie, $mot_de_passe_hache);
+                $stmt->bind_param("ssssssss", $nom, $prenom, $email, $telephone, $classe, $serie, $photo_fichier, $mot_de_passe_hache);
                 $stmt->execute();
                 
                 // Message de succès
@@ -175,7 +190,7 @@ require_once 'includes/header.php';
                     </div>
                 <?php endif; ?>
                 
-                <form method="post" action="" id="formulaire-membre">
+                <form method="post" action="" id="formulaire-membre" enctype="multipart/form-data">
                     <div class="row">
                         <div class="col-md-6 mb-4">
                             <label for="prenom" class="form-label text-accent text-uppercase fw-bold">Prénom *</label>
@@ -246,6 +261,20 @@ require_once 'includes/header.php';
                         </div>
                     </div>
                     
+                    <div class="mb-4">
+                        <label for="photo" class="form-label text-accent text-uppercase fw-bold">Photo d'identité pour votre carte de membre (facultatif)</label>
+                        <div class="d-flex align-items-center gap-3 flex-wrap">
+                            <img id="preview-photo-inscription" src="assets/default-avatar.svg" alt="Aperçu photo" class="rounded-3 border border-info" style="width:72px;height:86px;object-fit:cover;background:#0b2545;">
+                            <div class="flex-grow-1">
+                                <input type="file" class="form-control form-control-glass <?php echo isset($erreurs['photo']) ? 'is-invalid' : ''; ?>" id="photo" name="photo" accept="image/jpeg,image/png,image/webp">
+                                <div class="form-text text-muted small mt-1">Formats JPG, PNG ou WEBP (max 5 Mo). Cette photo apparaîtra sur votre carte officielle après validation.</div>
+                                <div class="invalid-feedback d-block">
+                                    <?php echo $erreurs['photo'] ?? ''; ?>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="row">
                         <div class="col-md-6 mb-4">
                             <label for="mot_de_passe" class="form-label text-accent text-uppercase fw-bold">Mot de passe *</label>
@@ -283,6 +312,33 @@ require_once 'includes/header.php';
 
 <!-- Spacer pour garantir que le footer ne monte pas sur le contenu -->
 <div style="height: 100px;"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const inputPhoto = document.getElementById('photo');
+    const preview = document.getElementById('preview-photo-inscription');
+    if (inputPhoto && preview) {
+        inputPhoto.addEventListener('change', function() {
+            const file = this.files && this.files[0];
+            if (!file) {
+                preview.src = 'assets/default-avatar.svg';
+                return;
+            }
+            if (file.size > 5 * 1024 * 1024) {
+                alert('La photo ne doit pas dépasser 5 Mo.');
+                this.value = '';
+                preview.src = 'assets/default-avatar.svg';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                preview.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+});
+</script>
 
 <?php
 // Inclure le pied de page

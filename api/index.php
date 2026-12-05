@@ -21,6 +21,12 @@ if (substr($chemin, -1) === '/') {
     $chemin .= 'index.php';
 }
 
+// Route publique propre de vérification QR code : /verification-membre/<IDENTIFIANT-SECURISE>
+if (preg_match('#^/verification-membre/([a-f0-9]{16,64})/?$#i', $chemin, $matches)) {
+    $_GET['token'] = $matches[1];
+    $chemin = '/verification-membre.php';
+}
+
 $fichier = realpath($racine . $chemin);
 $interdit = preg_match('#^/(includes|api|vendor)/#i', $chemin);
 

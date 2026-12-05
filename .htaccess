@@ -1,0 +1,4 @@
+RewriteEngine On
+
+# Route publique propre de vérification des cartes membres CSLMDB
+RewriteRule ^verification-membre/([a-fA-F0-9]{16,64})/?$ verification-membre.php?token=$1 [L,QSA]

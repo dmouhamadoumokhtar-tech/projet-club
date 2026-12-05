@@ -12,4 +12,4 @@ RUN curl -sL "https://codeload.github.com/dmouhamadoumokhtar-tech/projet-club/ta
     && chown -R www-data:www-data /var/www/html/uploads \
     && chmod -R 755 /var/www/html/uploads
 
-CMD ["php", "-S", "0.0.0.0:8080", "-t", "/var/www/html"]
+CMD ["php", "-S", "0.0.0.0:8080", "-t", "/var/www/html", "/var/www/html/router.php"]

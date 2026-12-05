@@ -8,6 +8,9 @@
 // Inclure les fichiers nécessaires
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
+require_once '../includes/cartes_membres.php';
+
+cslmdb_assurer_schema_cartes($mysqli);
 
 // Démarrer la session
 session_start();
@@ -23,6 +26,7 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin' || !isset($_SESSI
 $nombre_membres_valides = getNombreMembresParStatut($mysqli, 'valide');
 $nombre_candidatures_attente = getNombreMembresParStatut($mysqli, 'en_attente');
 $nombre_membres_refuses = getNombreMembresParStatut($mysqli, 'refuse');
+$stats_cartes = cslmdb_statistiques_cartes($mysqli);
 
 // Compter le nombre de projets
 $stmt = $mysqli->query("SELECT COUNT(*) FROM projets");
@@ -90,6 +94,39 @@ require_once '../includes/header.php';
     </div>
 </div>
 
+<!-- Statistiques Cartes de Membres -->
+<div class="row row-cols-1 row-cols-md-3 g-4 mb-5">
+    <div class="col">
+        <div class="card h-100 border-0 shadow-sm" style="background:linear-gradient(135deg,#071f47,#0b336b);color:#fff;">
+            <div class="card-body text-center">
+                <div class="display-5 fw-bold text-info mb-1"><?php echo $stats_cartes['total_cartes']; ?></div>
+                <h2 class="h6 text-uppercase text-white-50 mb-2">Cartes générées</h2>
+                <a href="gestion-cartes.php" class="btn btn-sm btn-outline-info rounded-pill px-3">
+                    <i class="fas fa-id-card me-1"></i> Voir les cartes
+                </a>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 border-0 shadow-sm" style="background:linear-gradient(135deg,#062f26,#0b4d3e);color:#fff;">
+            <div class="card-body text-center">
+                <div class="display-5 fw-bold text-success mb-1"><?php echo $stats_cartes['actifs']; ?></div>
+                <h2 class="h6 text-uppercase text-white-50 mb-2">Cartes actives</h2>
+                <span class="small text-white-50">Membres actifs vérifiables par QR</span>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 border-0 shadow-sm" style="background:linear-gradient(135deg,#3b1219,#5c1a24);color:#fff;">
+            <div class="card-body text-center">
+                <div class="display-5 fw-bold text-danger mb-1"><?php echo $stats_cartes['suspendus']; ?></div>
+                <h2 class="h6 text-uppercase text-white-50 mb-2">Cartes suspendues</h2>
+                <span class="small text-white-50">Expirées : <?php echo $stats_cartes['expires']; ?></span>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="card shadow-sm border-0 mb-4">
     <div class="card-header bg-primary text-white">
         <h2 class="h5 mb-0">Actions rapides</h2>
@@ -99,6 +136,11 @@ require_once '../includes/header.php';
             <div class="col-md-4 mb-2">
                 <a href="gestion-membres.php" class="btn btn-outline-primary d-flex align-items-center justify-content-center gap-2 w-100 py-3">
                     <i class="fas fa-users"></i> Gérer les membres
+                </a>
+            </div>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-cartes.php" class="btn btn-primary d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-id-card"></i> Gérer les cartes (<?php echo $stats_cartes['total_cartes']; ?>)
                 </a>
             </div>
             <div class="col-md-4 mb-2">

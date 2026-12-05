@@ -29,9 +29,41 @@ CREATE TABLE membres (
   telephone VARCHAR(20) NOT NULL,
   classe ENUM('Seconde', 'Première', 'Terminale', 'Supérieur') NOT NULL,
   serie ENUM('S', 'S1', 'S2', 'Autre') NOT NULL,
+  photo VARCHAR(500) DEFAULT NULL,
   mot_de_passe VARCHAR(255) NOT NULL,
   statut ENUM('en_attente', 'valide', 'refuse') NOT NULL DEFAULT 'en_attente',
   date_candidature DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Table de séquence atomique pour les numéros de cartes (CSLMDB-YYYY-NNNN)
+CREATE TABLE IF NOT EXISTS compteurs_cartes (
+  annee INT NOT NULL PRIMARY KEY,
+  dernier_numero INT NOT NULL DEFAULT 0,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Structure de la table `cartes_membres`
+CREATE TABLE IF NOT EXISTS cartes_membres (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  membre_id INT NOT NULL,
+  numero_membre VARCHAR(32) NOT NULL,
+  token_verification VARCHAR(64) NOT NULL,
+  statut_carte ENUM('ACTIF', 'EN_ATTENTE', 'SUSPENDU', 'EXPIRE') NOT NULL DEFAULT 'ACTIF',
+  annee_academique VARCHAR(20) NOT NULL,
+  date_emission DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  date_expiration DATE DEFAULT NULL,
+  date_reedition DATETIME DEFAULT NULL,
+  nb_reeditions INT NOT NULL DEFAULT 0,
+  motif_suspension VARCHAR(255) DEFAULT NULL,
+  afficher_photo_publique TINYINT(1) NOT NULL DEFAULT 1,
+  valide_par_admin_id INT DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_cartes_membre_id (membre_id),
+  UNIQUE KEY uniq_cartes_numero_membre (numero_membre),
+  UNIQUE KEY uniq_cartes_token_verification (token_verification),
+  KEY idx_cartes_statut (statut_carte),
+  CONSTRAINT fk_cartes_membres_membre FOREIGN KEY (membre_id) REFERENCES membres(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Structure de la table `projets`

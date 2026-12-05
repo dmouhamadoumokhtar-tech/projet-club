@@ -7,6 +7,9 @@
 // Inclure les fichiers nécessaires
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
+require_once '../includes/cartes_membres.php';
+
+cslmdb_assurer_schema_cartes($mysqli);
 
 // Démarrer la session
 session_start();
@@ -28,62 +31,64 @@ if (isset($_GET['action']) && isset($_GET['id'])) {
     // Assurez-vous que l'onglet courant est conservé pour la redirection
     $current_tab_for_redirect = isset($_GET['tab']) ? $_GET['tab'] : 'attente';
 
-    // Action: Valider une candidature
+    // Action: Valider une candidature + génération automatique & atomique de la carte de membre
     if ($_GET['action'] === 'valider') {
         try {
-            // 1. Récupérer les infos du membre AVANT validation pour l'email
-            $stmt_info = $mysqli->prepare("SELECT email, nom, prenom FROM membres WHERE id = ?");
-            $stmt_info->bind_param("i", $id);
-            $stmt_info->execute();
-            $result_info = $stmt_info->get_result();
-            $membre_info = $result_info->fetch_assoc();
-            $stmt_info->close();
+            $admin_id = isset($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : null;
+            $resultat_carte = cslmdb_valider_et_generer_carte($mysqli, $id, $admin_id, true);
 
-            // 2. Valider le compte
-            $stmt = $mysqli->prepare("UPDATE membres SET statut = 'valide' WHERE id = ?");
-            $stmt->bind_param("i", $id);
-            $stmt->execute();
+            if (!$resultat_carte['ok']) {
+                $_SESSION['message'] = "Validation impossible : " . $resultat_carte['erreur'];
+                $_SESSION['type_message'] = "error";
+            } else {
+                $membre_info = $resultat_carte['membre'];
+                $carte_info = $resultat_carte['carte'];
+                $numero_attribue = $carte_info['numero_membre'];
 
-            // 3. Envoyer l'email de notification (Via SMTP Gmail)
-            if ($membre_info && !empty($membre_info['email'])) {
-                require_once '../includes/SMTPMailer.php';
-                
-                // --- CONFIGURATION GMAIL ---
-                // Mots de passe d'application Google
-                $smtp_password = 'iatn ysbs umdg jeok'; 
-                $smtp_user = 'abibdrame70@gmail.com';
-                // ---------------------------
+                // 3. Envoyer l'email de notification (Via SMTP Gmail) sans bloquer la validation en cas d'erreur réseau
+                if ($membre_info && !empty($membre_info['email'])) {
+                    try {
+                        require_once '../includes/SMTPMailer.php';
+                        $smtp_password = getenv('SMTP_PASSWORD') ?: 'iatn ysbs umdg jeok';
+                        $smtp_user = getenv('SMTP_USER') ?: 'abibdrame70@gmail.com';
+                        $mailer = new SMTPMailer($smtp_user, $smtp_password);
 
-                // Instanciation et envoi
-                $mailer = new SMTPMailer($smtp_user, $smtp_password);
-                
-                $to = $membre_info['email'];
-                $subject = "Validation de votre compte - Club Scientifique LYCEE MABA DIAKHOU BA !";
-                
-                $message = "
-                <html>
-                <head>
-                  <title>Bienvenue au Club Scientifique LYCEE MABA DIAKHOU BA !</title>
-                </head>
-                <body>
-                  <h2 style='color: #0d6efd;'>Félicitations " . htmlspecialchars($membre_info['prenom']) . " ! 🎉</h2>
-                  <p>Votre demande d'adhésion au <strong>Club Scientifique LYCEE MABA DIAKHOU BA !</strong> a été validée avec succès par l'administration.</p>
-                  <p>Vous pouvez désormais vous connecter à votre espace membre, participer aux projets et accéder à toutes nos ressources.</p>
-                  <p><a href='http://" . $_SERVER['HTTP_HOST'] . "/mon-espace.php' style='background-color: #0d6efd; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;'>Accéder à mon espace</a></p>
-                  <hr>
-                  <p style='font-size: 12px; color: #666;'>Ceci est un message automatique, merci de ne pas y répondre.</p>
-                </body>
-                </html>
-                ";
+                        $to = $membre_info['email'];
+                        $subject = "Validation de votre compte & Carte Officielle " . $numero_attribue . " - CSLMDB";
+                        $espace_url = cslmdb_base_url() . "/mon-espace.php?tab=carte";
 
-                // Envoi via SMTP
-                $mailer->send($to, $subject, $message, [
-                    'From' => 'Club Scientifique <' . $smtp_user . '>'
-                ]);
+                        $message = "
+                        <html>
+                        <head>
+                          <title>Bienvenue au Club Scientifique LYCEE MABA DIAKHOU BA !</title>
+                        </head>
+                        <body>
+                          <h2 style='color: #0d6efd;'>Félicitations " . htmlspecialchars($membre_info['prenom']) . " !</h2>
+                          <p>Votre demande d'adhésion au <strong>Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB)</strong> a été validée avec succès par l'administration.</p>
+                          <p>Votre <strong>carte officielle de membre</strong> a été générée automatiquement sous le numéro : <strong style='font-family:monospace;font-size:15px;'>" . htmlspecialchars($numero_attribue) . "</strong>.</p>
+                          <p>Connectez-vous à votre espace membre pour consulter votre carte (recto/verso) et la télécharger en PDF ou en image.</p>
+                          <p><a href='" . htmlspecialchars($espace_url) . "' style='background-color: #0d6efd; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;'>Voir ma carte officielle</a></p>
+                          <hr>
+                          <p style='font-size: 12px; color: #666;'>Ceci est un message automatique, merci de ne pas y répondre.</p>
+                        </body>
+                        </html>
+                        ";
+
+                        $mailer->send($to, $subject, $message, [
+                            'From' => 'Club Scientifique <' . $smtp_user . '>'
+                        ]);
+                    } catch (Throwable $mailErr) {
+                        error_log('CSLMDB SMTP notification warning: ' . $mailErr->getMessage());
+                    }
+                }
+
+                if ($resultat_carte['created']) {
+                    $_SESSION['message'] = "Inscription validée ! Carte officielle n° <strong>" . htmlspecialchars($numero_attribue) . "</strong> générée automatiquement.";
+                } else {
+                    $_SESSION['message'] = "Inscription revalidée : la carte existante n° <strong>" . htmlspecialchars($numero_attribue) . "</strong> a été réactivée (aucun doublon créé).";
+                }
+                $_SESSION['type_message'] = "success";
             }
-
-            $_SESSION['message'] = "Le membre a été validé et notifié par email avec succès.";
-            $_SESSION['type_message'] = "success";
         } catch (Exception $e) {
             $_SESSION['message'] = "Une erreur est survenue lors de la validation du membre.";
             $_SESSION['type_message'] = "error";
@@ -95,7 +100,8 @@ if (isset($_GET['action']) && isset($_GET['id'])) {
             $stmt = $mysqli->prepare("UPDATE membres SET statut = 'refuse' WHERE id = ?");
             $stmt->bind_param("i", $id);
             $stmt->execute();
-            $_SESSION['message'] = "La candidature a été refusée.";
+            cslmdb_synchroniser_statut_carte_membre($mysqli, $id, 'refuse');
+            $_SESSION['message'] = "La candidature a été refusée (et la carte associée suspendue si existante).";
             $_SESSION['type_message'] = "success";
         } catch (Exception $e) {
             $_SESSION['message'] = "Une erreur est survenue lors du refus de la candidature.";
@@ -121,8 +127,9 @@ if (isset($_GET['action']) && isset($_GET['id'])) {
             $stmt = $mysqli->prepare("UPDATE membres SET statut = 'en_attente' WHERE id = ?");
             $stmt->bind_param("i", $id);
             $stmt->execute();
+            cslmdb_synchroniser_statut_carte_membre($mysqli, $id, 'en_attente');
 
-            $_SESSION['message'] = "Le membre a été dévalidé et replacé en attente.";
+            $_SESSION['message'] = "Le membre a été dévalidé et replacé en attente (sa carte est mise en attente sans perte de numéro).";
             $_SESSION['type_message'] = "success";
         } catch (Exception $e) {
             $_SESSION['message'] = "Une erreur est survenue lors de la dévalidation du membre.";
@@ -142,8 +149,14 @@ try {
     $stmt->execute();
     $membresAttente = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
-    // Membres validés
-    $stmt = $mysqli->prepare("SELECT * FROM membres WHERE statut = 'valide' ORDER BY nom, prenom");
+    // Membres validés (avec leur numéro de carte si déjà générée)
+    $stmt = $mysqli->prepare("
+        SELECT m.*, c.numero_membre, c.statut_carte
+        FROM membres m
+        LEFT JOIN cartes_membres c ON c.membre_id = m.id
+        WHERE m.statut = 'valide'
+        ORDER BY m.nom, m.prenom
+    ");
     $stmt->execute();
     $membresValides = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
@@ -436,11 +449,16 @@ main {
 <div class="container-fluid">
     <div class="row">
         <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">
-            <div class="d-flex align-items-center justify-content-between mb-4">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
                 <h1 class="h2 mb-0">Gestion des membres</h1>
-                <a href="index.php" class="btn btn-outline-secondary">
-                    <i class="fas fa-arrow-left me-1"></i> Retour au tableau de bord
-                </a>
+                <div class="d-flex gap-2">
+                    <a href="gestion-cartes.php" class="btn btn-primary">
+                        <i class="fas fa-id-card me-1"></i> Cartes de membres
+                    </a>
+                    <a href="index.php" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-1"></i> Retour au tableau de bord
+                    </a>
+                </div>
             </div>
 
             <div class="card shadow-sm border-0">
@@ -486,7 +504,12 @@ main {
                                         <tbody>
                                             <?php foreach ($membresAttente as $membre): ?>
                                                 <tr>
-                                                    <td><?php echo htmlspecialchars($membre['nom']) . ' ' . htmlspecialchars($membre['prenom']); ?></td>
+                                                    <td>
+                                                        <?php echo htmlspecialchars($membre['nom']) . ' ' . htmlspecialchars($membre['prenom']); ?>
+                                                        <?php if (!empty($membre['numero_membre'])): ?>
+                                                            <br><span class="badge bg-info text-dark font-monospace" style="font-size:0.7rem;"><?php echo htmlspecialchars($membre['numero_membre']); ?></span>
+                                                        <?php endif; ?>
+                                                    </td>
                                                     <td><?php echo htmlspecialchars($membre['email']); ?></td>
                                                     <td><?php echo htmlspecialchars($membre['telephone']); ?></td>
                                                     <td><?php echo htmlspecialchars($membre['classe']) . ' (' . htmlspecialchars($membre['serie']) . ')'; ?></td>
@@ -502,8 +525,9 @@ main {
                                                         <div class="btn-group btn-group-sm" role="group">
                                                             <a href="gestion-membres.php?action=valider&id=<?php echo $membre['id']; ?>&tab=attente" 
                                                                class="btn btn-success" 
-                                                               onclick="return confirm('Voulez-vous vraiment valider cette candidature?')">
-                                                                <i class="fas fa-check"></i>
+                                                               title="Valider l'inscription et générer automatiquement la carte"
+                                                               onclick="return confirm('Valider l\'inscription de ce membre et générer automatiquement sa carte officielle CSLMDB ?')">
+                                                                <i class="fas fa-check"></i> Valider l'inscription
                                                             </a>
                                                             <a href="gestion-membres.php?action=refuser&id=<?php echo $membre['id']; ?>&tab=attente" 
                                                                class="btn btn-danger" 
@@ -547,7 +571,12 @@ main {
                                         <tbody>
                                             <?php foreach ($membresValides as $membre): ?>
                                                 <tr>
-                                                    <td><?php echo htmlspecialchars($membre['nom']) . ' ' . htmlspecialchars($membre['prenom']); ?></td>
+                                                    <td>
+                                                        <?php echo htmlspecialchars($membre['nom']) . ' ' . htmlspecialchars($membre['prenom']); ?>
+                                                        <?php if (!empty($membre['numero_membre'])): ?>
+                                                            <br><span class="badge bg-info text-dark font-monospace" style="font-size:0.7rem;"><?php echo htmlspecialchars($membre['numero_membre']); ?></span>
+                                                        <?php endif; ?>
+                                                    </td>
                                                     <td><?php echo htmlspecialchars($membre['email']); ?></td>
                                                     <td><?php echo htmlspecialchars($membre['telephone']); ?></td>
                                                     <td><?php echo htmlspecialchars($membre['classe']) . ' (' . htmlspecialchars($membre['serie']) . ')'; ?></td>
@@ -561,8 +590,22 @@ main {
                                                         
                                                         <!-- Groupe de boutons pour les écrans moyens et grands -->
                                                         <div class="btn-group btn-group-sm" role="group">
+                                                            <?php if (!empty($membre['numero_membre'])): ?>
+                                                                <a href="gestion-cartes.php?voir=<?php echo $membre['id']; ?>"
+                                                                   class="btn btn-info text-white"
+                                                                   title="Consulter / télécharger la carte">
+                                                                    <i class="fas fa-id-card"></i>
+                                                                </a>
+                                                            <?php else: ?>
+                                                                <a href="gestion-membres.php?action=valider&id=<?php echo $membre['id']; ?>&tab=valides"
+                                                                   class="btn btn-primary"
+                                                                   title="Générer la carte officielle">
+                                                                    <i class="fas fa-id-card"></i>
+                                                                </a>
+                                                            <?php endif; ?>
                                                             <a href="gestion-membres.php?action=devalider&id=<?php echo $membre['id']; ?>&tab=valides" 
                                                                class="btn btn-warning" 
+                                                               title="Dévalider"
                                                                onclick="return confirm('Voulez-vous vraiment dévalider ce membre?')">
                                                                 <i class="fas fa-undo"></i>
                                                             </a>
@@ -608,7 +651,12 @@ main {
                                         <tbody>
                                             <?php foreach ($membresRefuses as $membre): ?>
                                                 <tr>
-                                                    <td><?php echo htmlspecialchars($membre['nom']) . ' ' . htmlspecialchars($membre['prenom']); ?></td>
+                                                    <td>
+                                                        <?php echo htmlspecialchars($membre['nom']) . ' ' . htmlspecialchars($membre['prenom']); ?>
+                                                        <?php if (!empty($membre['numero_membre'])): ?>
+                                                            <br><span class="badge bg-info text-dark font-monospace" style="font-size:0.7rem;"><?php echo htmlspecialchars($membre['numero_membre']); ?></span>
+                                                        <?php endif; ?>
+                                                    </td>
                                                     <td><?php echo htmlspecialchars($membre['email']); ?></td>
                                                     <td><?php echo htmlspecialchars($membre['telephone']); ?></td>
                                                     <td><?php echo htmlspecialchars($membre['classe']) . ' (' . htmlspecialchars($membre['serie']) . ')'; ?></td>
@@ -700,7 +748,16 @@ main {
             <p><strong>Classe:</strong> <?php echo htmlspecialchars($membre['classe']) . ' (' . htmlspecialchars($membre['serie']) . ')'; ?></p>
             <p><strong>Date de candidature:</strong> <?php echo date('d/m/Y', strtotime($membre['date_candidature'])); ?></p>
         </div>
-        <div class="drawer-footer">
+        <div class="drawer-footer flex-wrap">
+            <?php if (!empty($membre['numero_membre'])): ?>
+                <a href="gestion-cartes.php?voir=<?php echo $membre['id']; ?>" class="btn btn-info text-white">
+                    <i class="fas fa-id-card me-1"></i> Carte
+                </a>
+            <?php else: ?>
+                <a href="gestion-membres.php?action=valider&id=<?php echo $membre['id']; ?>&tab=valides" class="btn btn-primary">
+                    <i class="fas fa-id-card me-1"></i> Générer carte
+                </a>
+            <?php endif; ?>
             <a href="gestion-membres.php?action=devalider&id=<?php echo $membre['id']; ?>&tab=valides" 
                class="btn btn-warning" 
                onclick="return confirm('Voulez-vous vraiment dévalider ce membre?')">

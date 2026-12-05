@@ -40,6 +40,7 @@ $prefixe_chemin = (strpos($_SERVER['PHP_SELF'], 'admin/') !== false) ? '../' : '
     
     <!-- Custom Style Masterclass (Versionned to force refresh) -->
     <link rel="stylesheet" href="<?php echo $prefixe_chemin; ?>css/style.css?v=<?php echo time(); ?>">
+    <link rel="stylesheet" href="<?php echo $prefixe_chemin; ?>css/carte-membre.css?v=<?php echo time(); ?>">
     
     <!-- Fail-safe styles in case CSS fails to load -->
     <style>
@@ -47,7 +48,6 @@ $prefixe_chemin = (strpos($_SERVER['PHP_SELF'], 'admin/') !== false) ? '../' : '
         .logo-container img { max-height: 50px; }
         body { background-color: #020c1b; color: #ccd6f6; } /* Match theme */
     </style>
-</head>
 </head>
 <body class="d-flex flex-column min-vh-100">
 
@@ -66,6 +66,7 @@ $prefixe_chemin = (strpos($_SERVER['PHP_SELF'], 'admin/') !== false) ? '../' : '
                 <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
                     <li class="nav-item"><a class="nav-link <?php echo getClasseActive('index', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/index.php">Dashboard</a></li>
                     <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-membres', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-membres.php">Membres</a></li>
+                    <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-cartes', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-cartes.php">Cartes</a></li>
                     <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-projets', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-projets.php">Projets</a></li>
                     <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-galerie', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-galerie.php">Galerie</a></li>
                     <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-informations', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-informations.php">Infos</a></li>
