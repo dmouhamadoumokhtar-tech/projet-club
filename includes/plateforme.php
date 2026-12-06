@@ -458,6 +458,52 @@ if (!function_exists('cslmdb_assurer_schema_phase1')) {
     }
 
     /**
+     * Résout de manière fiable l'URL d'une photo de profil (Alumni, Bureau, Commission, Membre)
+     * en gérant Vercel Blob, le stockage local, l'héritage membre et le fallback par défaut.
+     */
+    function cslmdb_resoudre_photo_profil($dossier_principal, $photo_propre, $photo_membre = null, $prefixe = '') {
+        if (!empty($photo_propre)) {
+            $photo_str = (string) $photo_propre;
+            if (preg_match('#^https?://#i', $photo_str)) {
+                return $photo_str;
+            }
+            if (strpos($photo_str, 'membre_') === 0) {
+                $u = cslmdb_url_photo_membre($photo_str, $prefixe);
+                if ($u) {
+                    return $u;
+                }
+            }
+            $est_vercel = (bool) (getenv('VERCEL') || getenv('VERCEL_ENV'));
+            $racine = realpath(__DIR__ . '/..');
+            $dossiers_a_tester = array_values(array_unique([$dossier_principal, 'bureau', 'organisation', 'alumni', 'membres']));
+            foreach ($dossiers_a_tester as $dos) {
+                if ($est_vercel) {
+                    if ($dos === $dossier_principal) {
+                        return media_url($dos, $photo_str, $prefixe);
+                    }
+                    continue;
+                }
+                if ($racine && file_exists($racine . '/uploads/' . $dos . '/' . ltrim($photo_str, '/'))) {
+                    return media_url($dos, $photo_str, $prefixe);
+                }
+            }
+            $uFallback = cslmdb_url_image_plateforme($dossier_principal, $photo_str, $prefixe);
+            if ($uFallback) {
+                return $uFallback;
+            }
+        }
+
+        if (!empty($photo_membre)) {
+            $uMembre = cslmdb_url_photo_membre($photo_membre, $prefixe);
+            if ($uMembre) {
+                return $uMembre;
+            }
+        }
+
+        return $prefixe . 'assets/default-avatar.svg';
+    }
+
+    /**
      * Libellés français des catégories de la frise chronologique.
      */
     function cslmdb_categories_historique() {

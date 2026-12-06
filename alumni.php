@@ -164,6 +164,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['demande_alumni'])) {
             $erreurs_form['telephone'] = "Numéro de téléphone invalide.";
         }
 
+        $membre_id_lie = isset($_SESSION['utilisateur_id']) ? (int) $_SESSION['utilisateur_id'] : null;
+        $photo_membre_connecte = null;
+        if ($membre_id_lie) {
+            try {
+                $stmtMP = $mysqli->prepare("SELECT photo FROM membres WHERE id = ? LIMIT 1");
+                $stmtMP->bind_param("i", $membre_id_lie);
+                $stmtMP->execute();
+                if ($rMP = $stmtMP->get_result()->fetch_assoc()) {
+                    $photo_membre_connecte = !empty($rMP['photo']) ? $rMP['photo'] : null;
+                }
+                $stmtMP->close();
+            } catch (Throwable $e) {
+                error_log('CSLMDB alumni member photo check: ' . $e->getMessage());
+            }
+        }
+
         $photo_alumni = null;
         if (empty($erreurs_form) && isset($_FILES['photo']) && $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE) {
             $up = cslmdb_enregistrer_image_plateforme($_FILES['photo'], 'alumni', 'alumni');
@@ -174,9 +190,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['demande_alumni'])) {
             }
         }
 
+        if (empty($photo_alumni) && !empty($photo_membre_connecte)) {
+            $photo_alumni = $photo_membre_connecte;
+        }
+        if (empty($erreurs_form['photo']) && empty($photo_alumni)) {
+            $erreurs_form['photo'] = "Une photo de profil est obligatoire pour votre fiche Alumni.";
+        }
+
         if (empty($erreurs_form)) {
             try {
-                $membre_id_lie = isset($_SESSION['utilisateur_id']) ? (int) $_SESSION['utilisateur_id'] : null;
                 $annee_adh_val = ((int) $form['annee_adhesion'] >= 1990 && (int) $form['annee_adhesion'] <= ((int) date('Y') + 1))
                     ? (int) $form['annee_adhesion']
                     : null;
@@ -267,12 +289,13 @@ try {
 
     // Rubrique « Ils sont passés par le CSLMDB » (projection publique sans email/tel)
     $resVed = $mysqli->query("
-        SELECT id, prenom, nom, photo, promotion, annee_adhesion, ancienne_fonction,
-               parcours_academique, etablissement_actuel, profession, realisations, temoignage,
-               afficher_etablissement, afficher_profession, afficher_parcours, afficher_photo, mis_en_avant
-        FROM alumni_profiles
-        WHERE statut = 'valide' AND (mis_en_avant = 1 OR (temoignage IS NOT NULL AND temoignage <> ''))
-        ORDER BY mis_en_avant DESC, promotion DESC, id DESC
+        SELECT a.id, a.prenom, a.nom, a.photo, m.photo AS membre_photo, a.promotion, a.annee_adhesion, a.ancienne_fonction,
+               a.parcours_academique, a.etablissement_actuel, a.profession, a.realisations, a.temoignage,
+               a.afficher_etablissement, a.afficher_profession, a.afficher_parcours, a.afficher_photo, a.mis_en_avant
+        FROM alumni_profiles a
+        LEFT JOIN membres m ON m.id = a.membre_id
+        WHERE a.statut = 'valide' AND (a.mis_en_avant = 1 OR (a.temoignage IS NOT NULL AND a.temoignage <> ''))
+        ORDER BY a.mis_en_avant DESC, a.promotion DESC, a.id DESC
         LIMIT 6
     ");
     if ($resVed) {
@@ -281,32 +304,33 @@ try {
 
     // Liste filtrée des Alumni validés (projection publique stricte)
     $sqlA = "
-        SELECT id, prenom, nom, photo, promotion, annee_adhesion, ancienne_fonction,
-               parcours_academique, etablissement_actuel, profession, realisations, temoignage,
-               afficher_etablissement, afficher_profession, afficher_parcours, afficher_photo, mis_en_avant
-        FROM alumni_profiles
-        WHERE statut = 'valide'
+        SELECT a.id, a.prenom, a.nom, a.photo, m.photo AS membre_photo, a.promotion, a.annee_adhesion, a.ancienne_fonction,
+               a.parcours_academique, a.etablissement_actuel, a.profession, a.realisations, a.temoignage,
+               a.afficher_etablissement, a.afficher_profession, a.afficher_parcours, a.afficher_photo, a.mis_en_avant
+        FROM alumni_profiles a
+        LEFT JOIN membres m ON m.id = a.membre_id
+        WHERE a.statut = 'valide'
     ";
     $typesA = '';
     $paramsA = [];
 
     if ($filtre_promo !== '') {
-        $sqlA .= " AND promotion = ? ";
+        $sqlA .= " AND a.promotion = ? ";
         $typesA .= 's';
         $paramsA[] = $filtre_promo;
     }
     if ($filtre_fonc !== '') {
-        $sqlA .= " AND ancienne_fonction = ? ";
+        $sqlA .= " AND a.ancienne_fonction = ? ";
         $typesA .= 's';
         $paramsA[] = $filtre_fonc;
     }
     if ($q !== '') {
-        $sqlA .= " AND (prenom LIKE ? OR nom LIKE ? OR CONCAT(prenom,' ',nom) LIKE ? OR COALESCE(profession,'') LIKE ? OR COALESCE(etablissement_actuel,'') LIKE ? OR COALESCE(realisations,'') LIKE ?) ";
+        $sqlA .= " AND (a.prenom LIKE ? OR a.nom LIKE ? OR CONCAT(a.prenom,' ',a.nom) LIKE ? OR COALESCE(a.profession,'') LIKE ? OR COALESCE(a.etablissement_actuel,'') LIKE ? OR COALESCE(a.realisations,'') LIKE ?) ";
         $like = '%' . $q . '%';
         $typesA .= 'ssssss';
         $paramsA = array_merge($paramsA, [$like, $like, $like, $like, $like, $like]);
     }
-    $sqlA .= " ORDER BY promotion DESC, nom ASC, prenom ASC";
+    $sqlA .= " ORDER BY a.promotion DESC, a.nom ASC, a.prenom ASC";
 
     $stmtA = $mysqli->prepare($sqlA);
     if ($typesA !== '') {
@@ -408,7 +432,10 @@ require_once 'includes/header.php';
                 </div>
                 <div class="col-md-6">
                     <label class="form-label text-accent small fw-bold">Photo (JPG, PNG, WEBP max 4 Mo)</label>
-                    <input type="file" name="photo" class="form-control form-control-glass" accept="image/jpeg,image/png,image/webp">
+                    <div class="d-flex align-items-center gap-3">
+                        <img id="preview-alumni-edit-photo" src="<?php echo e(cslmdb_resoudre_photo_profil('alumni', $alumni_a_editer['photo'] ?? null, null, '')); ?>" onerror="this.src='assets/default-avatar.svg'" alt="Photo Alumni" class="rounded-circle border border-info" style="width:52px;height:52px;object-fit:cover;object-position:center top;">
+                        <input type="file" id="input-alumni-edit-photo" name="photo" class="form-control form-control-glass" accept="image/jpeg,image/png,image/webp">
+                    </div>
                 </div>
 
                 <div class="col-md-6">
@@ -476,7 +503,7 @@ require_once 'includes/header.php';
             <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
                 <?php foreach ($alumni_vedettes as $av):
                     $photoAv = ((int) $av['afficher_photo'] === 1)
-                        ? (cslmdb_url_image_plateforme('alumni', $av['photo'] ?? null, '') ?: 'assets/default-avatar.svg')
+                        ? cslmdb_resoudre_photo_profil('alumni', $av['photo'] ?? null, $av['membre_photo'] ?? null, '')
                         : 'assets/default-avatar.svg';
                 ?>
                 <div class="col">
@@ -565,7 +592,7 @@ require_once 'includes/header.php';
             <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
                 <?php foreach ($alumni_liste as $al):
                     $photoAl = ((int) $al['afficher_photo'] === 1)
-                        ? (cslmdb_url_image_plateforme('alumni', $al['photo'] ?? null, '') ?: 'assets/default-avatar.svg')
+                        ? cslmdb_resoudre_photo_profil('alumni', $al['photo'] ?? null, $al['membre_photo'] ?? null, '')
                         : 'assets/default-avatar.svg';
                 ?>
                 <div class="col">
@@ -740,9 +767,34 @@ require_once 'includes/header.php';
                     <label class="form-label text-accent small fw-bold">Témoignage / Message aux nouveaux membres</label>
                     <textarea name="temoignage" rows="2" class="form-control form-control-glass" placeholder="Votre message ou conseil pour les élèves actuels du club..."><?php echo e($form['temoignage']); ?></textarea>
                 </div>
+                <?php
+                $alumni_form_photo_membre = null;
+                if (isset($_SESSION['utilisateur_id'])) {
+                    try {
+                        $stmtFMP = $mysqli->prepare("SELECT photo FROM membres WHERE id = ? LIMIT 1");
+                        $fmpUid = (int) $_SESSION['utilisateur_id'];
+                        $stmtFMP->bind_param("i", $fmpUid);
+                        $stmtFMP->execute();
+                        if ($rFMP = $stmtFMP->get_result()->fetch_assoc()) {
+                            $alumni_form_photo_membre = !empty($rFMP['photo']) ? $rFMP['photo'] : null;
+                        }
+                        $stmtFMP->close();
+                    } catch (Throwable $e) {
+                        error_log('CSLMDB alumni form photo check: ' . $e->getMessage());
+                    }
+                }
+                $alumni_form_preview = cslmdb_resoudre_photo_profil('alumni', null, $alumni_form_photo_membre, '');
+                $alumni_photo_requise = empty($alumni_form_photo_membre);
+                ?>
                 <div class="col-md-4">
-                    <label class="form-label text-accent small fw-bold">Photo de profil (max 4 Mo)</label>
-                    <input type="file" name="photo" class="form-control form-control-glass <?php echo isset($erreurs_form['photo']) ? 'is-invalid' : ''; ?>" accept="image/jpeg,image/png,image/webp">
+                    <label class="form-label text-accent small fw-bold">Photo de profil <?php echo $alumni_photo_requise ? '<span class="text-danger">*</span>' : ''; ?> (max 4 Mo)</label>
+                    <div class="d-flex align-items-center gap-3">
+                        <img id="preview-alumni-photo" src="<?php echo e($alumni_form_preview); ?>" onerror="this.src='assets/default-avatar.svg'" alt="Aperçu photo" class="rounded-circle border border-info flex-shrink-0" style="width:52px;height:52px;object-fit:cover;object-position:center top;">
+                        <input type="file" id="input-alumni-photo" name="photo" class="form-control form-control-glass <?php echo isset($erreurs_form['photo']) ? 'is-invalid' : ''; ?>" accept="image/jpeg,image/png,image/webp" <?php echo $alumni_photo_requise ? 'required' : ''; ?>>
+                    </div>
+                    <?php if (!$alumni_photo_requise): ?>
+                        <small class="text-muted">Votre photo de membre sera utilisée si vous laissez ce champ vide.</small>
+                    <?php endif; ?>
                     <div class="invalid-feedback d-block"><?php echo e($erreurs_form['photo'] ?? ''); ?></div>
                 </div>
 
@@ -779,5 +831,30 @@ require_once 'includes/header.php';
         </div>
     </section>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    [
+        ['input-alumni-photo', 'preview-alumni-photo'],
+        ['input-alumni-edit-photo', 'preview-alumni-edit-photo']
+    ].forEach(function(pair) {
+        const inp = document.getElementById(pair[0]);
+        const img = document.getElementById(pair[1]);
+        if (!inp || !img) return;
+        inp.addEventListener('change', function() {
+            const f = this.files && this.files[0];
+            if (!f) return;
+            if (f.size > 4 * 1024 * 1024) {
+                alert('La photo ne doit pas dépasser 4 Mo.');
+                this.value = '';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (ev) => { img.src = ev.target.result; };
+            reader.readAsDataURL(f);
+        });
+    });
+});
+</script>
 
 <?php require_once 'includes/footer.php'; ?>

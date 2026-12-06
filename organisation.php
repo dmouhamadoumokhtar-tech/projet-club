@@ -93,15 +93,7 @@ try {
 }
 
 function cslmdb_photo_poste($row) {
-    if (!empty($row['photo'])) {
-        $u = cslmdb_url_image_plateforme('organisation', $row['photo'], '');
-        if ($u) return $u;
-    }
-    if (!empty($row['membre_photo'])) {
-        $u = cslmdb_url_photo_membre($row['membre_photo'], '');
-        if ($u) return $u;
-    }
-    return 'assets/default-avatar.svg';
+    return cslmdb_resoudre_photo_profil('bureau', $row['photo'] ?? null, $row['membre_photo'] ?? null, '');
 }
 
 $titre_page = "Organisation & Commissions";
@@ -272,9 +264,12 @@ require_once 'includes/header.php';
                         <p class="text-secondary small flex-grow-1">
                             <?php echo e(tronquerTexte($co['description'] ?: 'Pôle d\'activité du Club Scientifique LMDB.', 140)); ?>
                         </p>
-                        <?php if ($respNom !== ''): ?>
-                            <div class="small text-muted mb-3">
-                                <strong class="text-white">Responsable :</strong> <?php echo e($respNom); ?>
+                        <?php if ($respNom !== ''):
+                            $respPhotoUrl = cslmdb_resoudre_photo_profil('membres', null, $co['resp_photo'] ?? null, '');
+                        ?>
+                            <div class="d-flex align-items-center gap-2 small text-muted mb-3">
+                                <img src="<?php echo e($respPhotoUrl); ?>" onerror="this.src='assets/default-avatar.svg'" alt="<?php echo e($respNom); ?>" class="rounded-circle border border-info border-opacity-50" style="width:28px;height:28px;object-fit:cover;object-position:center top;">
+                                <span><strong class="text-white">Responsable :</strong> <?php echo e($respNom); ?></span>
                             </div>
                         <?php endif; ?>
                         <a href="commission.php?slug=<?php echo urlencode($co['slug']); ?>" class="btn btn-glass w-100 rounded-pill mt-auto">

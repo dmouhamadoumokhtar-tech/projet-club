@@ -225,6 +225,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['enregistrer_profil_al
                 }
             }
 
+            if ($error === '' && empty($photo_alumni)) {
+                $error = "Une photo de profil est obligatoire pour votre fiche Alumni.";
+            }
+
             if ($error === '') {
                 if ($exAlumni) {
                     $nouveau_statut = ($exAlumni['statut'] === 'refuse') ? 'en_attente' : $exAlumni['statut'];
@@ -763,9 +767,19 @@ require_once 'includes/header.php';
                                             <label class="form-label text-accent small text-uppercase fw-bold">Message aux nouveaux membres</label>
                                             <textarea class="form-control form-control-glass" name="alumni_temoignage" rows="2" placeholder="Votre conseil ou témoignage..."><?php echo htmlspecialchars($alumni_profil['temoignage'] ?? ''); ?></textarea>
                                         </div>
+                                        <?php
+                                        $alumni_espace_photo_url = cslmdb_resoudre_photo_profil('alumni', $alumni_profil['photo'] ?? null, $membre['photo'] ?? null, '');
+                                        $alumni_espace_photo_requise = empty($alumni_profil['photo']) && empty($membre['photo']);
+                                        ?>
                                         <div class="col-12">
-                                            <label class="form-label text-accent small text-uppercase fw-bold">Photo Alumni (optionnelle, JPG/PNG/WEBP)</label>
-                                            <input type="file" class="form-control form-control-glass" name="alumni_photo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+                                            <label class="form-label text-accent small text-uppercase fw-bold">Photo Alumni <?php echo $alumni_espace_photo_requise ? '<span class="text-danger">*</span>' : ''; ?> (JPG/PNG/WEBP)</label>
+                                            <div class="d-flex align-items-center gap-3">
+                                                <img id="preview-alumni-espace-photo" src="<?php echo htmlspecialchars($alumni_espace_photo_url); ?>" onerror="this.src='assets/default-avatar.svg'" alt="Photo Alumni" class="rounded-circle border border-info flex-shrink-0" style="width:52px;height:52px;object-fit:cover;object-position:center top;">
+                                                <input type="file" id="input-alumni-espace-photo" class="form-control form-control-glass" name="alumni_photo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" <?php echo $alumni_espace_photo_requise ? 'required' : ''; ?>>
+                                            </div>
+                                            <?php if (!$alumni_espace_photo_requise): ?>
+                                                <small class="text-muted">Votre photo actuelle sera conservée si vous laissez ce champ vide.</small>
+                                            <?php endif; ?>
                                         </div>
                                         <div class="col-12">
                                             <div class="row g-2 pt-1">
@@ -832,6 +846,23 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             const reader = new FileReader();
             reader.onload = (ev) => { previewPhoto.src = ev.target.result; };
+            reader.readAsDataURL(f);
+        });
+    }
+
+    const inputAlumniPhoto = document.getElementById('input-alumni-espace-photo');
+    const previewAlumniPhoto = document.getElementById('preview-alumni-espace-photo');
+    if (inputAlumniPhoto && previewAlumniPhoto) {
+        inputAlumniPhoto.addEventListener('change', function() {
+            const f = this.files && this.files[0];
+            if (!f) return;
+            if (f.size > 4 * 1024 * 1024) {
+                alert('La photo ne doit pas dépasser 4 Mo.');
+                this.value = '';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (ev) => { previewAlumniPhoto.src = ev.target.result; };
             reader.readAsDataURL(f);
         });
     }

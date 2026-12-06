@@ -154,6 +154,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $photo_finale = $up['fichier'];
                 }
 
+                if (empty($photo_finale) && $membre_id) {
+                    $stmtMP = $mysqli->prepare("SELECT photo FROM membres WHERE id = ? LIMIT 1");
+                    $stmtMP->bind_param("i", $membre_id);
+                    $stmtMP->execute();
+                    if ($rMP = $stmtMP->get_result()->fetch_assoc()) {
+                        $photo_finale = !empty($rMP['photo']) ? $rMP['photo'] : null;
+                    }
+                    $stmtMP->close();
+                }
+
+                if (empty($photo_finale)) {
+                    throw new RuntimeException("Une photo est obligatoire pour chaque profil Alumni (téléversez une photo ou liez un membre qui en possède déjà une).");
+                }
+
                 $email_bdd = ($email !== '') ? $email : null;
                 $tel_bdd   = ($telephone !== '') ? $telephone : null;
 
@@ -437,7 +451,7 @@ try {
 
     $chargerAl = function ($st) use ($mysqli, $whereAl, $typesAl, $paramsAl) {
         $stmt = $mysqli->prepare("
-            SELECT a.*, m.statut AS membre_statut
+            SELECT a.*, m.statut AS membre_statut, m.photo AS membre_photo
             FROM alumni_profiles a
             LEFT JOIN membres m ON m.id = a.membre_id
             {$whereAl}
@@ -479,7 +493,7 @@ try {
             'afficherEtablissement'=> !empty($al['afficher_etablissement']),
             'afficherProfession'   => !empty($al['afficher_profession']),
             'afficherParcours'     => !empty($al['afficher_parcours']),
-            'photoUrl'             => cslmdb_url_image_plateforme('alumni', $al['photo'] ?? null, '../') ?: '../assets/default-avatar.svg',
+            'photoUrl'             => cslmdb_resoudre_photo_profil('alumni', $al['photo'] ?? null, $al['membre_photo'] ?? null, '../'),
         ];
     }
 
@@ -499,8 +513,12 @@ try {
         }
     }
 
-    if ($resMV = $mysqli->query("SELECT id, prenom, nom, promotion FROM membres WHERE statut = 'valide' ORDER BY nom ASC, prenom ASC LIMIT 500")) {
+    if ($resMV = $mysqli->query("SELECT id, prenom, nom, promotion, photo FROM membres WHERE statut = 'valide' ORDER BY nom ASC, prenom ASC LIMIT 500")) {
         $membres_valid_liste = $resMV->fetch_all(MYSQLI_ASSOC);
+    }
+    $membres_photos_map = [];
+    foreach ($membres_valid_liste as $mv) {
+        $membres_photos_map[(int) $mv['id']] = cslmdb_resoudre_photo_profil('membres', null, $mv['photo'] ?? null, '../');
     }
 } catch (Throwable $e) {
     error_log('CSLMDB admin alumni load error: ' . $e->getMessage());
@@ -685,7 +703,7 @@ require_once '../includes/header.php';
                             <tbody>
                                 <?php foreach ($liste_courante as $al):
                                     $aid = (int) $al['id'];
-                                    $alPhoto = cslmdb_url_image_plateforme('alumni', $al['photo'] ?? null, '../') ?: '../assets/default-avatar.svg';
+                                    $alPhoto = cslmdb_resoudre_photo_profil('alumni', $al['photo'] ?? null, $al['membre_photo'] ?? null, '../');
                                     $editLink = !empty($al['edit_token']) ? (rtrim(cslmdb_base_url(), '/') . '/alumni.php?edit_token=' . urlencode($al['edit_token'])) : '';
                                 ?>
                                 <tr>
@@ -877,8 +895,12 @@ require_once '../includes/header.php';
                             <textarea class="form-control" name="temoignage" id="al-temoignage" rows="2"></textarea>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-bold">Photo</label>
-                            <input type="file" class="form-control" name="photo" accept="image/jpeg,image/png,image/webp">
+                            <label class="form-label fw-bold">Photo *</label>
+                            <div class="d-flex align-items-center gap-3">
+                                <img id="al-photo-preview" src="../assets/default-avatar.svg" onerror="this.src='../assets/default-avatar.svg'" alt="Aperçu photo" class="rounded-circle border flex-shrink-0" style="width:52px;height:52px;object-fit:cover;object-position:center top;">
+                                <input type="file" class="form-control" name="photo" id="al-photo" accept="image/jpeg,image/png,image/webp">
+                            </div>
+                            <small class="text-muted">Obligatoire (sauf si le membre lié possède déjà une photo).</small>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-bold">Statut</label>
@@ -977,6 +999,7 @@ require_once '../includes/header.php';
 <script>
 const CSLMDB_ALUMNI_DATA = <?php echo json_encode($alumni_js_map, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 const CSLMDB_HIST_DATA   = <?php echo json_encode($hist_js_map, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+const CSLMDB_MEMBRES_PHOTOS = <?php echo json_encode($membres_photos_map ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 
 function ouvrirModalAlumni(id) {
     const a = id ? CSLMDB_ALUMNI_DATA[id] : null;
@@ -1003,8 +1026,36 @@ function ouvrirModalAlumni(id) {
     document.getElementById('al-aff-etab').checked = a ? !!a.afficherEtablissement : true;
     document.getElementById('al-aff-prof').checked = a ? !!a.afficherProfession : true;
     document.getElementById('al-aff-parc').checked = a ? !!a.afficherParcours : true;
+    document.getElementById('al-photo').value = '';
+    document.getElementById('al-photo-preview').src = a ? (a.photoUrl || '../assets/default-avatar.svg') : '../assets/default-avatar.svg';
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalAlumni')).show();
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    const selM = document.getElementById('al-membre-id');
+    const inpP = document.getElementById('al-photo');
+    const imgP = document.getElementById('al-photo-preview');
+    if (selM && imgP) {
+        selM.addEventListener('change', function() {
+            if (inpP && inpP.files && inpP.files.length > 0) return;
+            const mid = this.value;
+            if (mid && CSLMDB_MEMBRES_PHOTOS[mid]) {
+                imgP.src = CSLMDB_MEMBRES_PHOTOS[mid];
+            } else if ((document.getElementById('al-id').value || '0') === '0') {
+                imgP.src = '../assets/default-avatar.svg';
+            }
+        });
+    }
+    if (inpP && imgP) {
+        inpP.addEventListener('change', function() {
+            const f = this.files && this.files[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = (ev) => { imgP.src = ev.target.result; };
+            r.readAsDataURL(f);
+        });
+    }
+});
 
 function ouvrirModalHistorique(id) {
     const h = id ? CSLMDB_HIST_DATA[id] : null;

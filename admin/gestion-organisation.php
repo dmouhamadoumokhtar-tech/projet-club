@@ -234,8 +234,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ? (int) $_POST['commission_id'] : null;
         $ordre      = (int) ($_POST['ordre_affichage'] ?? 0);
 
-        if ($membre_id && ($nom_complet === '' || $classe_prof === '')) {
-            $stmtM = $mysqli->prepare("SELECT prenom, nom, profile_type, classe, serie, profession FROM membres WHERE id = ? LIMIT 1");
+        $photo_membre_lie = null;
+        if ($membre_id) {
+            $stmtM = $mysqli->prepare("SELECT prenom, nom, profile_type, classe, serie, profession, photo FROM membres WHERE id = ? LIMIT 1");
             $stmtM->bind_param("i", $membre_id);
             $stmtM->execute();
             if ($rm = $stmtM->get_result()->fetch_assoc()) {
@@ -244,6 +245,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 if ($classe_prof === '') {
                     $classe_prof = cslmdb_resumer_profil_membre($rm);
+                }
+                if (!empty($rm['photo'])) {
+                    $photo_membre_lie = $rm['photo'];
                 }
             }
             $stmtM->close();
@@ -272,6 +276,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         throw new RuntimeException($upB['erreur']);
                     }
                     $photo_finale = $upB['fichier'];
+                }
+
+                if (empty($photo_finale) && !empty($photo_membre_lie)) {
+                    $photo_finale = $photo_membre_lie;
+                }
+
+                if (empty($photo_finale)) {
+                    throw new RuntimeException("Une photo est obligatoire pour chaque membre du bureau (téléversez une photo ou sélectionnez un membre ayant déjà une photo).");
                 }
 
                 if ($est_actuel === 1) {
@@ -410,8 +422,12 @@ try {
         }
     }
 
-    if ($resM = $mysqli->query("SELECT id, prenom, nom, profile_type, classe, serie, profession FROM membres WHERE statut = 'valide' ORDER BY nom ASC, prenom ASC LIMIT 600")) {
+    $membres_photos_map = [];
+    if ($resM = $mysqli->query("SELECT id, prenom, nom, profile_type, classe, serie, profession, photo FROM membres WHERE statut = 'valide' ORDER BY nom ASC, prenom ASC LIMIT 600")) {
         $membres_liste = $resM->fetch_all(MYSQLI_ASSOC);
+        foreach ($membres_liste as $ml) {
+            $membres_photos_map[(int) $ml['id']] = cslmdb_resoudre_photo_profil('membres', null, $ml['photo'] ?? null, '../');
+        }
     }
 
     if ($resAn = $mysqli->query("SELECT DISTINCT annee_academique, MAX(est_actuel) AS actuel FROM bureaux_mandats GROUP BY annee_academique ORDER BY actuel DESC, annee_academique DESC")) {
@@ -428,8 +444,9 @@ try {
     }
 
     $stmtB = $mysqli->prepare("
-        SELECT b.*, c.nom AS commission_nom
+        SELECT b.*, m.photo AS membre_photo, c.nom AS commission_nom
         FROM bureaux_mandats b
+        LEFT JOIN membres m ON m.id = b.membre_id
         LEFT JOIN commissions c ON c.id = b.commission_id
         WHERE b.annee_academique = ?
         ORDER BY FIELD(b.categorie_poste, 'bureau_executif', 'responsable_commission', 'professeur_encadreur'), b.ordre_affichage ASC, b.id ASC
@@ -452,6 +469,7 @@ try {
             'classeOuProfession'=> (string) ($p['classe_ou_profession'] ?? ''),
             'commissionId'      => !empty($p['commission_id']) ? (string) ((int) $p['commission_id']) : '',
             'ordreAffichage'    => (int) ($p['ordre_affichage'] ?? 0),
+            'photoUrl'          => cslmdb_resoudre_photo_profil('bureau', $p['photo'] ?? null, $p['membre_photo'] ?? null, '../'),
         ];
     }
 } catch (Throwable $e) {
@@ -652,7 +670,7 @@ require_once '../includes/header.php';
                                 <?php foreach ($postes_mandat as $p):
                                     $bid = (int) $p['id'];
                                     $catM = $categories_poste_labels[$p['categorie_poste']] ?? ['label' => $p['categorie_poste'], 'badge' => 'secondary'];
-                                    $bPhoto = cslmdb_url_image_plateforme('bureau', $p['photo'] ?? null, '../') ?: '../assets/default-avatar.svg';
+                                    $bPhoto = cslmdb_resoudre_photo_profil('bureau', $p['photo'] ?? null, $p['membre_photo'] ?? null, '../');
                                 ?>
                                 <tr>
                                     <td><span class="badge bg-<?php echo htmlspecialchars($catM['badge']); ?>"><?php echo htmlspecialchars($catM['label']); ?></span></td>
@@ -831,8 +849,12 @@ require_once '../includes/header.php';
                             <input type="text" class="form-control" name="classe_ou_profession" id="b-classe" placeholder="Ex: Terminale S2 ou Prof. de Physique">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-bold">Photo dédiée (optionnelle)</label>
-                            <input type="file" class="form-control" name="photo" accept="image/jpeg,image/png,image/webp">
+                            <label class="form-label fw-bold">Photo *</label>
+                            <div class="d-flex align-items-center gap-3">
+                                <img id="b-photo-preview" src="../assets/default-avatar.svg" onerror="this.src='../assets/default-avatar.svg'" alt="Aperçu photo" class="rounded-circle border flex-shrink-0" style="width:52px;height:52px;object-fit:cover;object-position:center top;">
+                                <input type="file" class="form-control" name="photo" id="b-photo" accept="image/jpeg,image/png,image/webp">
+                            </div>
+                            <small class="text-muted">Obligatoire (sauf si le membre sélectionné possède déjà une photo).</small>
                         </div>
                         <div class="col-12">
                             <div class="form-check form-switch">
@@ -855,6 +877,7 @@ require_once '../includes/header.php';
 <script>
 const CSLMDB_COMM_DATA = <?php echo json_encode($commissions_js_map, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 const CSLMDB_BUR_DATA  = <?php echo json_encode($postes_js_map, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+const CSLMDB_MEMBRES_PHOTOS = <?php echo json_encode($membres_photos_map ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 
 function ouvrirModalCommission(id) {
     const c = id ? CSLMDB_COMM_DATA[id] : null;
@@ -893,15 +916,45 @@ function ouvrirModalBureau(id) {
         document.getElementById('b-nom').value = b.nomComplet;
         document.getElementById('b-classe').value = b.classeOuProfession;
         document.getElementById('b-actuel').checked = !!b.estActuel;
+        document.getElementById('b-photo-preview').src = b.photoUrl || '../assets/default-avatar.svg';
     } else {
         document.getElementById('b-poste').value = '';
         document.getElementById('b-comm-id').value = '';
         document.getElementById('b-membre-id').value = '';
         document.getElementById('b-nom').value = '';
         document.getElementById('b-classe').value = '';
+        document.getElementById('b-photo-preview').src = '../assets/default-avatar.svg';
     }
+    const bPhotoInput = document.getElementById('b-photo');
+    if (bPhotoInput) bPhotoInput.value = '';
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    const selBM = document.getElementById('b-membre-id');
+    const inpBP = document.getElementById('b-photo');
+    const imgBP = document.getElementById('b-photo-preview');
+    if (selBM && imgBP) {
+        selBM.addEventListener('change', function() {
+            if (inpBP && inpBP.files && inpBP.files.length > 0) return;
+            const mid = this.value;
+            if (mid && CSLMDB_MEMBRES_PHOTOS[mid]) {
+                imgBP.src = CSLMDB_MEMBRES_PHOTOS[mid];
+            } else if ((document.getElementById('b-id').value || '0') === '0') {
+                imgBP.src = '../assets/default-avatar.svg';
+            }
+        });
+    }
+    if (inpBP && imgBP) {
+        inpBP.addEventListener('change', function() {
+            const f = this.files && this.files[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = (ev) => { imgBP.src = ev.target.result; };
+            r.readAsDataURL(f);
+        });
+    }
+});
 </script>
 
 <?php require_once '../includes/footer.php'; ?>
