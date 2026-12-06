@@ -21,7 +21,7 @@ if ($token === '' || !preg_match('/^[a-f0-9]{32,128}$/i', $token)) {
 } else {
     try {
         $token_hash = hash('sha256', $token);
-        $stmt = $mysqli->prepare("SELECT id, email, created_at FROM password_resets WHERE token = ? OR token = ? ORDER BY id DESC LIMIT 1");
+        $stmt = $mysqli->prepare("SELECT email, token, created_at FROM password_resets WHERE token = ? OR token = ? ORDER BY created_at DESC LIMIT 1");
         $stmt->bind_param("ss", $token_hash, $token);
         $stmt->execute();
         $result = $stmt->get_result();
@@ -36,8 +36,8 @@ if ($token === '' || !preg_match('/^[a-f0-9]{32,128}$/i', $token)) {
                 $email_associe = $row['email'];
             } else {
                 // Nettoyer le jeton expiré
-                $del = $mysqli->prepare("DELETE FROM password_resets WHERE id = ?");
-                $del->bind_param("i", $row['id']);
+                $del = $mysqli->prepare("DELETE FROM password_resets WHERE token = ?");
+                $del->bind_param("s", $row['token']);
                 $del->execute();
                 $erreur = "Le lien de réinitialisation a expiré. Veuillez refaire une demande.";
             }
