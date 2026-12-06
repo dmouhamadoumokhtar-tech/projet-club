@@ -171,7 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     );
                     $stmt->execute();
 
-                    $_SESSION['message'] = "Votre candidature a été enregistrée avec succès. Nous l'examinerons dans les plus brefs délais.<br><strong>Pour devenir membre à part entière, vous devez régler 500 F CFA auprès du trésorier du club (78 406 53 00 / 76 863 96 18 / 76 554 49 94).</strong>";
+                    $_SESSION['message'] = "Votre candidature a été enregistrée avec succès. Nous l'examinerons dans les plus brefs délais.<br><strong>Pour devenir membre à part entière, vous devez régler 500 F CFA auprès du trésorier du club (75 642 91 13 / 78 244 01 70).</strong>";
                     $_SESSION['type_message'] = "success";
                     rediriger('index.php');
                 } catch (Throwable $e) {
@@ -295,7 +295,7 @@ require_once 'includes/header.php';
                                 <i class="fas fa-coins fs-4 me-3 mt-1 text-warning"></i>
                                 <div>
                                     <strong>Cotisation :</strong> Pour finaliser votre adhésion, une cotisation de <strong>500 F CFA</strong> est requise auprès du trésorier.<br>
-                                    <span class="small text-muted mt-1 d-block">Contacts Trésorerie : 78 406 53 00 / 76 863 96 18 / 76 554 49 94</span>
+                                    <span class="small text-muted mt-1 d-block">Contacts Trésorerie : 75 642 91 13 / 78 244 01 70</span>
                                 </div>
                             </div>
                         </div>

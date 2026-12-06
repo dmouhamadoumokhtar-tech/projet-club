@@ -3,6 +3,7 @@
 require_once 'includes/db.php';
 require_once 'includes/fonctions.php';
 require_once 'includes/cartes_membres.php';
+require_once 'includes/plateforme.php';
 
 session_start();
 
@@ -13,6 +14,7 @@ if (!estConnecte()) {
 }
 
 cslmdb_assurer_schema_cartes($mysqli);
+cslmdb_assurer_schema_phase1($mysqli);
 
 $utilisateur_id = (int) $_SESSION['utilisateur_id'];
 $csrf_token = cslmdb_csrf_token();
@@ -146,8 +148,219 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['changer_mdp'])) {
     }
 }
 
+$onglet_force = '';
+
+// 3. Préférences de confidentialité dans l'annuaire des membres
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['maj_visibilite_annuaire'])) {
+    $onglet_force = 'alumni';
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $error = "Jeton de sécurité expiré. Veuillez réessayer.";
+    } else {
+        $aff_annuaire   = isset($_POST['afficher_dans_annuaire']) ? 1 : 0;
+        $aff_photo      = isset($_POST['afficher_photo_annuaire']) ? 1 : 0;
+        $aff_classe     = isset($_POST['afficher_classe_annuaire']) ? 1 : 0;
+        $aff_commission = isset($_POST['afficher_commission_annuaire']) ? 1 : 0;
+
+        $stmtVis = $mysqli->prepare("
+            UPDATE membres
+            SET afficher_dans_annuaire = ?, afficher_photo_annuaire = ?, afficher_classe_annuaire = ?, afficher_commission_annuaire = ?
+            WHERE id = ?
+        ");
+        $stmtVis->bind_param("iiiii", $aff_annuaire, $aff_photo, $aff_classe, $aff_commission, $utilisateur_id);
+        if ($stmtVis->execute()) {
+            $success = "Vos préférences de visibilité dans l'annuaire ont été enregistrées.";
+            cslmdb_log_audit($mysqli, 'annuaire_visibilite_membre', 'membre', $utilisateur_id, "annuaire=$aff_annuaire", 'membre', $utilisateur_id);
+        } else {
+            $error = "Impossible de mettre à jour vos préférences pour le moment.";
+        }
+        $stmtVis->close();
+    }
+}
+
+// 4. Demande ou mise à jour du profil Alumni
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['enregistrer_profil_alumni'])) {
+    $onglet_force = 'alumni';
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $error = "Jeton de sécurité expiré. Veuillez réessayer.";
+    } else {
+        $stmtEx = $mysqli->prepare("SELECT id, photo, statut, edit_token FROM alumni_profiles WHERE membre_id = ? ORDER BY id DESC LIMIT 1");
+        $stmtEx->bind_param("i", $utilisateur_id);
+        $stmtEx->execute();
+        $exAlumni = $stmtEx->get_result()->fetch_assoc();
+        $stmtEx->close();
+
+        $stmtMInfo = $mysqli->prepare("SELECT prenom, nom, email, telephone, photo FROM membres WHERE id = ? LIMIT 1");
+        $stmtMInfo->bind_param("i", $utilisateur_id);
+        $stmtMInfo->execute();
+        $mInfo = $stmtMInfo->get_result()->fetch_assoc() ?: [];
+        $stmtMInfo->close();
+
+        $promotion          = nettoyer($_POST['alumni_promotion'] ?? '');
+        $annee_adhesion_raw = trim((string) ($_POST['alumni_annee_adhesion'] ?? ''));
+        $annee_adhesion_val = ($annee_adhesion_raw !== '' && ctype_digit($annee_adhesion_raw)) ? (int) $annee_adhesion_raw : null;
+        $ancienne_fonction  = nettoyer($_POST['alumni_ancienne_fonction'] ?? '');
+        $parcours           = trim((string) ($_POST['alumni_parcours'] ?? ''));
+        $etablissement      = nettoyer($_POST['alumni_etablissement'] ?? '');
+        $profession         = nettoyer($_POST['alumni_profession'] ?? '');
+        $realisations       = trim((string) ($_POST['alumni_realisations'] ?? ''));
+        $temoignage         = trim((string) ($_POST['alumni_temoignage'] ?? ''));
+
+        $aff_etab     = isset($_POST['alumni_afficher_etablissement']) ? 1 : 0;
+        $aff_prof     = isset($_POST['alumni_afficher_profession']) ? 1 : 0;
+        $aff_parcours = isset($_POST['alumni_afficher_parcours']) ? 1 : 0;
+        $aff_photo    = isset($_POST['alumni_afficher_photo']) ? 1 : 0;
+
+        if ($promotion === '' || mb_strlen($promotion, 'UTF-8') < 2 || mb_strlen($promotion, 'UTF-8') > 30) {
+            $error = "Veuillez indiquer votre promotion ou année de départ (2 à 30 caractères).";
+        } elseif ($annee_adhesion_val !== null && ($annee_adhesion_val < 1990 || $annee_adhesion_val > (int) date('Y') + 1)) {
+            $error = "L'année d'adhésion saisie n'est pas valide.";
+        } else {
+            $photo_alumni = $exAlumni['photo'] ?? ($mInfo['photo'] ?? null);
+            if (isset($_FILES['alumni_photo']) && $_FILES['alumni_photo']['error'] !== UPLOAD_ERR_NO_FILE) {
+                $upAl = cslmdb_enregistrer_image_plateforme($_FILES['alumni_photo'], 'alumni', 'alumni', $exAlumni['photo'] ?? null);
+                if (!$upAl['ok']) {
+                    $error = $upAl['erreur'];
+                } else {
+                    $photo_alumni = $upAl['fichier'];
+                }
+            }
+
+            if ($error === '') {
+                if ($exAlumni) {
+                    $nouveau_statut = ($exAlumni['statut'] === 'refuse') ? 'en_attente' : $exAlumni['statut'];
+                    $token_alumni = !empty($exAlumni['edit_token']) ? $exAlumni['edit_token'] : bin2hex(random_bytes(24));
+                    $stmtUpAl = $mysqli->prepare("
+                        UPDATE alumni_profiles
+                        SET promotion = ?, annee_adhesion = ?, ancienne_fonction = ?, parcours_academique = ?,
+                            etablissement_actuel = ?, profession = ?, realisations = ?, temoignage = ?,
+                            photo = ?, afficher_etablissement = ?, afficher_profession = ?, afficher_parcours = ?, afficher_photo = ?,
+                            statut = ?, edit_token = ?
+                        WHERE id = ? AND membre_id = ?
+                    ");
+                    $stmtUpAl->bind_param(
+                        "sisssssssiiiissii",
+                        $promotion,
+                        $annee_adhesion_val,
+                        $ancienne_fonction,
+                        $parcours,
+                        $etablissement,
+                        $profession,
+                        $realisations,
+                        $temoignage,
+                        $photo_alumni,
+                        $aff_etab,
+                        $aff_prof,
+                        $aff_parcours,
+                        $aff_photo,
+                        $nouveau_statut,
+                        $token_alumni,
+                        $exAlumni['id'],
+                        $utilisateur_id
+                    );
+                    if ($stmtUpAl->execute()) {
+                        $success = ($nouveau_statut === 'valide')
+                            ? "Votre profil Alumni a été mis à jour."
+                            : "Votre demande de profil Alumni a été mise à jour et est en attente de validation.";
+                        cslmdb_log_audit($mysqli, 'alumni_profil_maj', 'alumni', (int) $exAlumni['id'], "promo=$promotion", 'membre', $utilisateur_id);
+                    } else {
+                        $error = "Erreur lors de l'enregistrement du profil Alumni.";
+                    }
+                    $stmtUpAl->close();
+                } else {
+                    $token_alumni = bin2hex(random_bytes(24));
+                    $p_prenom = (string) ($mInfo['prenom'] ?? '');
+                    $p_nom    = (string) ($mInfo['nom'] ?? '');
+                    $p_email  = $mInfo['email'] ?? null;
+                    $p_tel    = $mInfo['telephone'] ?? null;
+                    $stmtInAl = $mysqli->prepare("
+                        INSERT INTO alumni_profiles
+                        (membre_id, prenom, nom, email, telephone, photo, promotion, annee_adhesion, ancienne_fonction,
+                         parcours_academique, etablissement_actuel, profession, realisations, temoignage,
+                         afficher_etablissement, afficher_profession, afficher_parcours, afficher_photo, statut, edit_token)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?)
+                    ");
+                    $stmtInAl->bind_param(
+                        "issssssissssssiiiis",
+                        $utilisateur_id,
+                        $p_prenom,
+                        $p_nom,
+                        $p_email,
+                        $p_tel,
+                        $photo_alumni,
+                        $promotion,
+                        $annee_adhesion_val,
+                        $ancienne_fonction,
+                        $parcours,
+                        $etablissement,
+                        $profession,
+                        $realisations,
+                        $temoignage,
+                        $aff_etab,
+                        $aff_prof,
+                        $aff_parcours,
+                        $aff_photo,
+                        $token_alumni
+                    );
+                    if ($stmtInAl->execute()) {
+                        $new_alumni_id = (int) $stmtInAl->insert_id;
+                        $success = "Votre demande d'inscription à l'annuaire Alumni a été envoyée pour validation par l'administration.";
+                        cslmdb_log_audit($mysqli, 'alumni_profil_soumis', 'alumni', $new_alumni_id, "promo=$promotion", 'membre', $utilisateur_id);
+                    } else {
+                        $error = "Impossible d'envoyer votre demande Alumni pour le moment.";
+                    }
+                    $stmtInAl->close();
+                }
+            }
+        }
+    }
+}
+
 // Récupérer les infos à jour du membre + sa carte officielle
 $membre = cslmdb_obtenir_carte_par_membre($mysqli, $utilisateur_id);
+
+// Charger les infos Phase 1 (annuaire, commission, alumni)
+$membre_phase1 = [
+    'est_alumni' => 0,
+    'commission_id' => null,
+    'commission_nom' => '',
+    'fonction_club' => '',
+    'promotion' => '',
+    'annee_adhesion' => null,
+    'afficher_dans_annuaire' => 1,
+    'afficher_photo_annuaire' => 1,
+    'afficher_classe_annuaire' => 1,
+    'afficher_commission_annuaire' => 1,
+];
+try {
+    $stmtP1 = $mysqli->prepare("
+        SELECT m.est_alumni, m.commission_id, m.fonction_club, m.promotion, m.annee_adhesion,
+               m.afficher_dans_annuaire, m.afficher_photo_annuaire, m.afficher_classe_annuaire, m.afficher_commission_annuaire,
+               c.nom AS commission_nom
+        FROM membres m
+        LEFT JOIN commissions c ON c.id = m.commission_id
+        WHERE m.id = ?
+        LIMIT 1
+    ");
+    $stmtP1->bind_param("i", $utilisateur_id);
+    $stmtP1->execute();
+    if ($rowP1 = $stmtP1->get_result()->fetch_assoc()) {
+        $membre_phase1 = array_merge($membre_phase1, $rowP1);
+    }
+    $stmtP1->close();
+} catch (Throwable $e) {
+    error_log('CSLMDB mon-espace phase1 load warning: ' . $e->getMessage());
+}
+
+$alumni_profil = null;
+try {
+    $stmtAl = $mysqli->prepare("SELECT * FROM alumni_profiles WHERE membre_id = ? ORDER BY id DESC LIMIT 1");
+    $stmtAl->bind_param("i", $utilisateur_id);
+    $stmtAl->execute();
+    $alumni_profil = $stmtAl->get_result()->fetch_assoc();
+    $stmtAl->close();
+} catch (Throwable $e) {
+    error_log('CSLMDB mon-espace alumni load warning: ' . $e->getMessage());
+}
 
 // Si le membre était déjà validé avant la mise en place des cartes, émettre automatiquement sa carte (atomique & idempotent)
 if ($membre && $membre['statut'] === 'valide' && empty($membre['carte_id'])) {
@@ -159,9 +372,11 @@ $a_une_carte = $membre && !empty($membre['carte_id']);
 $statut_carte_info = $a_une_carte ? cslmdb_calculer_statut_effectif($membre) : null;
 $payload_carte = $a_une_carte ? cslmdb_preparer_payload_carte($membre, '') : null;
 $photo_profil_url = cslmdb_url_photo_membre($membre['photo'] ?? null, '') ?: 'assets/default-avatar.svg';
-$onglet_initial = (isset($_GET['tab']) && in_array($_GET['tab'], ['carte', 'infos', 'security'], true))
-    ? $_GET['tab']
-    : ($a_une_carte ? 'carte' : 'infos');
+$onglet_initial = ($onglet_force !== '')
+    ? $onglet_force
+    : ((isset($_GET['tab']) && in_array($_GET['tab'], ['carte', 'infos', 'security', 'alumni'], true))
+        ? $_GET['tab']
+        : ($a_une_carte ? 'carte' : 'infos'));
 
 $titre_page = "Mon espace";
 require_once 'includes/header.php';
@@ -224,7 +439,7 @@ require_once 'includes/header.php';
                                 <div class="me-2"><i class="fas fa-exclamation-triangle text-warning"></i></div>
                                 <div>
                                     <h6 class="alert-heading fs-6 fw-bold mb-1">Cotisation requise</h6>
-                                    <p class="mb-0 small">Réglez <strong>500 FCFA</strong> au trésorier (76 865 96 18) pour activer votre compte et recevoir votre carte officielle.</p>
+                                    <p class="mb-0 small">Réglez <strong>500 FCFA</strong> au trésorier (75 642 91 13 / 78 244 01 70) pour activer votre compte et recevoir votre carte officielle.</p>
                                 </div>
                             </div>
                         </div>
@@ -283,6 +498,11 @@ require_once 'includes/header.php';
                         <li class="nav-item" role="presentation">
                             <button class="nav-link <?php echo ($onglet_initial === 'security') ? 'active' : ''; ?>" id="pills-security-tab" data-bs-toggle="pill" data-bs-target="#pills-security" type="button" role="tab" aria-selected="<?php echo ($onglet_initial === 'security') ? 'true' : 'false'; ?>">
                                 <i class="fas fa-shield-alt me-2"></i>Sécurité
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link <?php echo ($onglet_initial === 'alumni') ? 'active' : ''; ?>" id="pills-alumni-tab" data-bs-toggle="pill" data-bs-target="#pills-alumni" type="button" role="tab" aria-selected="<?php echo ($onglet_initial === 'alumni') ? 'true' : 'false'; ?>">
+                                <i class="fas fa-graduation-cap me-2"></i>Annuaire &amp; Alumni
                             </button>
                         </li>
                     </ul>
@@ -429,6 +649,161 @@ require_once 'includes/header.php';
                                     <button type="submit" name="changer_mdp" class="btn btn-glass btn-sm rounded-pill px-4"><i class="fas fa-key me-2"></i>Mettre à jour</button>
                                 </div>
                             </form>
+                        </div>
+
+                        <!-- Onglet Annuaire & Profil Alumni -->
+                        <div class="tab-pane fade <?php echo ($onglet_initial === 'alumni') ? 'show active' : ''; ?>" id="pills-alumni" role="tabpanel">
+                            <div class="mb-4 p-3 rounded border border-info border-opacity-25 bg-dark bg-opacity-50">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                    <div>
+                                        <h5 class="text-white mb-1"><i class="fas fa-address-book text-accent me-2"></i>Visibilité dans l'Annuaire</h5>
+                                        <small class="text-muted">Votre téléphone et votre email ne sont jamais publiés dans l'annuaire public.</small>
+                                    </div>
+                                    <a href="annuaire.php" class="btn btn-glass btn-sm rounded-pill px-3"><i class="fas fa-external-link-alt me-1"></i>Voir l'annuaire</a>
+                                </div>
+
+                                <?php if (!empty($membre_phase1['commission_nom']) || !empty($membre_phase1['fonction_club']) || !empty($membre_phase1['promotion'])): ?>
+                                    <div class="small text-light mb-3">
+                                        <?php if (!empty($membre_phase1['commission_nom'])): ?>
+                                            <span class="badge bg-dark border border-info text-accent me-2"><i class="fas fa-sitemap me-1"></i><?php echo htmlspecialchars($membre_phase1['commission_nom']); ?></span>
+                                        <?php endif; ?>
+                                        <?php if (!empty($membre_phase1['fonction_club'])): ?>
+                                            <span class="badge bg-info bg-opacity-25 text-info me-2"><?php echo htmlspecialchars($membre_phase1['fonction_club']); ?></span>
+                                        <?php endif; ?>
+                                        <?php if (!empty($membre_phase1['promotion'])): ?>
+                                            <span class="badge bg-secondary">Promo <?php echo htmlspecialchars($membre_phase1['promotion']); ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
+
+                                <form method="post" action="mon-espace.php?tab=alumni">
+                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-md-6">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" name="afficher_dans_annuaire" id="sw_annuaire" value="1" <?php echo ((int) ($membre_phase1['afficher_dans_annuaire'] ?? 1) === 1) ? 'checked' : ''; ?>>
+                                                <label class="form-check-label text-light small" for="sw_annuaire">Apparaître dans l'annuaire public</label>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" name="afficher_photo_annuaire" id="sw_photo" value="1" <?php echo ((int) ($membre_phase1['afficher_photo_annuaire'] ?? 1) === 1) ? 'checked' : ''; ?>>
+                                                <label class="form-check-label text-light small" for="sw_photo">Afficher ma photo</label>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" name="afficher_classe_annuaire" id="sw_classe" value="1" <?php echo ((int) ($membre_phase1['afficher_classe_annuaire'] ?? 1) === 1) ? 'checked' : ''; ?>>
+                                                <label class="form-check-label text-light small" for="sw_classe">Afficher ma classe / profession</label>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" name="afficher_commission_annuaire" id="sw_comm" value="1" <?php echo ((int) ($membre_phase1['afficher_commission_annuaire'] ?? 1) === 1) ? 'checked' : ''; ?>>
+                                                <label class="form-check-label text-light small" for="sw_comm">Afficher ma commission &amp; fonction</label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="text-end">
+                                        <button type="submit" name="maj_visibilite_annuaire" class="btn btn-glass btn-sm rounded-pill px-4">
+                                            <i class="fas fa-eye me-2"></i>Enregistrer la visibilité
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div class="p-3 rounded border border-secondary bg-dark bg-opacity-50">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                    <div>
+                                        <h5 class="text-white mb-1"><i class="fas fa-graduation-cap text-accent me-2"></i>Mon Profil Alumni</h5>
+                                        <small class="text-muted">Rejoignez ou mettez à jour la galerie « Nos Alumni – Une communauté, un héritage ».</small>
+                                    </div>
+                                    <?php if ($alumni_profil): ?>
+                                        <?php
+                                        $stAl = $alumni_profil['statut'] ?? 'en_attente';
+                                        $stAlCls = ($stAl === 'valide') ? 'bg-success' : (($stAl === 'refuse') ? 'bg-danger' : 'bg-warning text-dark');
+                                        $stAlLbl = ($stAl === 'valide') ? 'Validé' : (($stAl === 'refuse') ? 'Refusé' : 'En attente de validation');
+                                        ?>
+                                        <span class="badge <?php echo $stAlCls; ?>"><?php echo $stAlLbl; ?></span>
+                                    <?php endif; ?>
+                                </div>
+
+                                <form method="post" action="mon-espace.php?tab=alumni" enctype="multipart/form-data">
+                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                                    <div class="row g-3 mb-3">
+                                        <div class="col-md-4">
+                                            <label class="form-label text-accent small text-uppercase fw-bold">Promotion / Départ <span class="text-danger">*</span></label>
+                                            <input type="text" class="form-control form-control-glass" name="alumni_promotion" placeholder="Ex: 2024" value="<?php echo htmlspecialchars($alumni_profil['promotion'] ?? ($membre_phase1['promotion'] ?? '')); ?>" required>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label text-accent small text-uppercase fw-bold">Année d'adhésion</label>
+                                            <input type="number" class="form-control form-control-glass" name="alumni_annee_adhesion" min="1990" max="<?php echo (int) date('Y') + 1; ?>" placeholder="Ex: 2021" value="<?php echo htmlspecialchars((string) ($alumni_profil['annee_adhesion'] ?? ($membre_phase1['annee_adhesion'] ?? ''))); ?>">
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label text-accent small text-uppercase fw-bold">Ancienne fonction au club</label>
+                                            <input type="text" class="form-control form-control-glass" name="alumni_ancienne_fonction" placeholder="Ex: Responsable Robotique" value="<?php echo htmlspecialchars($alumni_profil['ancienne_fonction'] ?? ($membre_phase1['fonction_club'] ?? '')); ?>">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label text-accent small text-uppercase fw-bold">Établissement actuel (optionnel)</label>
+                                            <input type="text" class="form-control form-control-glass" name="alumni_etablissement" placeholder="Ex: ESP Dakar / UCAD..." value="<?php echo htmlspecialchars($alumni_profil['etablissement_actuel'] ?? ''); ?>">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label text-accent small text-uppercase fw-bold">Profession / Domaine</label>
+                                            <input type="text" class="form-control form-control-glass" name="alumni_profession" placeholder="Ex: Élève-ingénieur, Développeur..." value="<?php echo htmlspecialchars($alumni_profil['profession'] ?? ''); ?>">
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label text-accent small text-uppercase fw-bold">Parcours académique</label>
+                                            <textarea class="form-control form-control-glass" name="alumni_parcours" rows="2" placeholder="Études supérieures, spécialités..."><?php echo htmlspecialchars($alumni_profil['parcours_academique'] ?? ''); ?></textarea>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label text-accent small text-uppercase fw-bold">Réalisations &amp; distinctions</label>
+                                            <textarea class="form-control form-control-glass" name="alumni_realisations" rows="2" placeholder="Prix, concours, projets..."><?php echo htmlspecialchars($alumni_profil['realisations'] ?? ''); ?></textarea>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label text-accent small text-uppercase fw-bold">Message aux nouveaux membres</label>
+                                            <textarea class="form-control form-control-glass" name="alumni_temoignage" rows="2" placeholder="Votre conseil ou témoignage..."><?php echo htmlspecialchars($alumni_profil['temoignage'] ?? ''); ?></textarea>
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label text-accent small text-uppercase fw-bold">Photo Alumni (optionnelle, JPG/PNG/WEBP)</label>
+                                            <input type="file" class="form-control form-control-glass" name="alumni_photo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+                                        </div>
+                                        <div class="col-12">
+                                            <div class="row g-2 pt-1">
+                                                <div class="col-md-6">
+                                                    <div class="form-check form-switch">
+                                                        <input class="form-check-input" type="checkbox" name="alumni_afficher_photo" id="al_sw_photo" value="1" <?php echo (!$alumni_profil || (int) $alumni_profil['afficher_photo'] === 1) ? 'checked' : ''; ?>>
+                                                        <label class="form-check-label text-light small" for="al_sw_photo">Afficher ma photo Alumni</label>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <div class="form-check form-switch">
+                                                        <input class="form-check-input" type="checkbox" name="alumni_afficher_etablissement" id="al_sw_etab" value="1" <?php echo (!$alumni_profil || (int) $alumni_profil['afficher_etablissement'] === 1) ? 'checked' : ''; ?>>
+                                                        <label class="form-check-label text-light small" for="al_sw_etab">Afficher mon établissement actuel</label>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <div class="form-check form-switch">
+                                                        <input class="form-check-input" type="checkbox" name="alumni_afficher_profession" id="al_sw_prof" value="1" <?php echo (!$alumni_profil || (int) $alumni_profil['afficher_profession'] === 1) ? 'checked' : ''; ?>>
+                                                        <label class="form-check-label text-light small" for="al_sw_prof">Afficher ma profession / domaine</label>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <div class="form-check form-switch">
+                                                        <input class="form-check-input" type="checkbox" name="alumni_afficher_parcours" id="al_sw_parcours" value="1" <?php echo (!$alumni_profil || (int) $alumni_profil['afficher_parcours'] === 1) ? 'checked' : ''; ?>>
+                                                        <label class="form-check-label text-light small" for="al_sw_parcours">Afficher mon parcours académique</label>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                        <a href="alumni.php" class="text-accent small text-decoration-none"><i class="fas fa-arrow-right me-1"></i>Découvrir la page Nos Alumni</a>
+                                        <button type="submit" name="enregistrer_profil_alumni" class="btn btn-accent rounded-pill px-4">
+                                            <i class="fas fa-paper-plane me-2"></i><?php echo $alumni_profil ? 'Mettre à jour mon profil Alumni' : 'Demander mon inscription Alumni'; ?>
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
                         </div>
 
                     </div>

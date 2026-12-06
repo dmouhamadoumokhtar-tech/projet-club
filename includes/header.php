@@ -22,7 +22,7 @@ if (!function_exists('getClasseActive')) {
 $isAdmin = estAdmin();
 $dansAdmin = (strpos((string) ($_SERVER['PHP_SELF'] ?? ''), 'admin/') !== false);
 $prefixe_chemin = $dansAdmin ? '../' : '';
-$css_version = '20261206';
+$css_version = '20261206b';
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -66,12 +66,30 @@ $css_version = '20261206';
             <div class="collapse navbar-collapse" id="navbarAdmin">
                 <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
                     <li class="nav-item"><a class="nav-link <?php echo getClasseActive('index', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/index.php">Dashboard</a></li>
-                    <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-membres', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-membres.php">Membres</a></li>
-                    <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-cartes', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-cartes.php">Cartes</a></li>
-                    <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-projets', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-projets.php">Projets</a></li>
-                    <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-galerie', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-galerie.php">Galerie</a></li>
-                    <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-informations', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-informations.php">Infos</a></li>
-                    <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-messages', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-messages.php">Messages</a></li>
+                    <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('membres') || cslmdb_a_permission('membres_lecture')): ?>
+                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-membres', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-membres.php">Membres</a></li>
+                    <?php endif; ?>
+                    <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('cartes')): ?>
+                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-cartes', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-cartes.php">Cartes</a></li>
+                    <?php endif; ?>
+                    <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('alumni')): ?>
+                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-alumni', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-alumni.php">Alumni</a></li>
+                    <?php endif; ?>
+                    <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('organisation') || cslmdb_a_permission('organisation_commission')): ?>
+                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-organisation', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-organisation.php">Organisation</a></li>
+                    <?php endif; ?>
+                    <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('projets')): ?>
+                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-projets', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-projets.php">Projets</a></li>
+                    <?php endif; ?>
+                    <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('galerie')): ?>
+                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-galerie', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-galerie.php">Galerie</a></li>
+                    <?php endif; ?>
+                    <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('infos')): ?>
+                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-informations', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-informations.php">Infos</a></li>
+                    <?php endif; ?>
+                    <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('messages')): ?>
+                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-messages', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-messages.php">Messages</a></li>
+                    <?php endif; ?>
                     <li class="nav-item"><a class="nav-link text-info" href="<?php echo $prefixe_chemin; ?>index.php" title="Voir le site public"><i class="fas fa-globe"></i></a></li>
                     <li class="nav-item"><a class="nav-link text-danger" href="<?php echo $prefixe_chemin; ?>admin/deconnexion.php" title="Déconnexion"><i class="fas fa-power-off"></i></a></li>
                 </ul>
@@ -97,9 +115,20 @@ $css_version = '20261206';
                 </button>
 
                 <div class="collapse navbar-collapse" id="navbarMain">
+                    <?php $leClubActif = in_array($page_active, ['annuaire', 'alumni', 'organisation', 'commission'], true); ?>
                     <ul class="navbar-nav mx-auto mb-2 mb-lg-0 nav-pills-glass">
                         <li class="nav-item">
                             <a class="nav-link <?php echo getClasseActive('index', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>index.php">Accueil</a>
+                        </li>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle <?php echo $leClubActif ? 'active' : ''; ?>" href="#" id="navClubDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                Le Club
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-glass" aria-labelledby="navClubDropdown">
+                                <li><a class="dropdown-item <?php echo getClasseActive('annuaire', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>annuaire.php"><i class="fas fa-address-book me-2 text-accent"></i>Annuaire des membres</a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('alumni', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>alumni.php"><i class="fas fa-user-graduate me-2 text-accent"></i>Nos Alumni &amp; Histoire</a></li>
+                                <li><a class="dropdown-item <?php echo ($page_active === 'organisation' || $page_active === 'commission') ? 'active' : ''; ?>" href="<?php echo $prefixe_chemin; ?>organisation.php"><i class="fas fa-sitemap me-2 text-accent"></i>Organisation &amp; Commissions</a></li>
+                            </ul>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link <?php echo getClasseActive('projets', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>projets.php">Projets</a>

@@ -10,17 +10,14 @@
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
 require_once '../includes/cartes_membres.php';
+require_once '../includes/plateforme.php';
 require_once '../includes/config_mail.php';
 
-cslmdb_assurer_schema_cartes($mysqli);
+cslmdb_assurer_schema_phase1($mysqli);
 
 session_start();
 
-if (!estAdmin()) {
-    $_SESSION['message'] = "Vous devez être connecté en tant qu'administrateur pour accéder à cette page.";
-    $_SESSION['type_message'] = "error";
-    rediriger('connexion.php');
-}
+cslmdb_exiger_permission('membres');
 
 // Paramètres d'onglet, filtre profil et recherche
 $tab_demande = $_GET['tab'] ?? (($_GET['filtre'] ?? '') === 'en_attente' ? 'attente' : 'attente');
@@ -41,6 +38,34 @@ function cslmdb_build_membres_redirect($tab, $profil = 'tous', $q = '') {
         $params['q'] = $q;
     }
     return 'gestion-membres.php?' . http_build_query($params);
+}
+
+// Réglages globaux de confidentialité de l'annuaire public
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['maj_confidentialite_annuaire'])) {
+    $ret_tab = (string) ($_POST['tab'] ?? 'attente');
+    $ret_prof = strtolower(trim((string) ($_POST['return_profil'] ?? 'tous')));
+    $ret_q = trim((string) ($_POST['return_q'] ?? ''));
+
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $_SESSION['message'] = "Jeton de sécurité expiré. Veuillez réessayer.";
+        $_SESSION['type_message'] = "error";
+    } else {
+        $cles = [
+            'annuaire_afficher_photo',
+            'annuaire_afficher_numero',
+            'annuaire_afficher_classe',
+            'annuaire_afficher_commission',
+            'annuaire_afficher_fonction',
+            'annuaire_afficher_annee',
+        ];
+        foreach ($cles as $cle) {
+            cslmdb_set_setting($mysqli, $cle, isset($_POST[$cle]) ? '1' : '0');
+        }
+        cslmdb_log_audit($mysqli, 'annuaire_settings_maj', 'site_settings', null, 'Paramètres de visibilité annuaire mis à jour');
+        $_SESSION['message'] = "Les règles de confidentialité de l'annuaire public ont été enregistrées.";
+        $_SESSION['type_message'] = "success";
+    }
+    rediriger(cslmdb_build_membres_redirect($ret_tab, $ret_prof, $ret_q));
 }
 
 // Traitement des actions POST sécurisées par CSRF
@@ -101,6 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'], $_POST['id'
                 } else {
                     $_SESSION['message'] = "Inscription revalidée : la carte existante n° <strong>" . e($numero_attribue) . "</strong> a été réactivée (aucun doublon créé).";
                 }
+                cslmdb_log_audit($mysqli, 'membre_valider', 'membre', $id, "carte=" . $numero_attribue);
                 $_SESSION['type_message'] = "success";
             }
         } catch (Throwable $e) {
@@ -209,15 +235,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'], $_POST['id'
                     $_SESSION['message'] = "Modification impossible : " . e($err_modif);
                     $_SESSION['type_message'] = "error";
                 } else {
+                    $edit_commission_id = (isset($_POST['commission_id']) && ctype_digit((string) $_POST['commission_id']) && (int) $_POST['commission_id'] > 0)
+                        ? (int) $_POST['commission_id']
+                        : null;
+                    $edit_fonction_club = nettoyer($_POST['fonction_club'] ?? '');
+                    $edit_fonction_bdd  = ($edit_fonction_club !== '') ? mb_substr($edit_fonction_club, 0, 100, 'UTF-8') : null;
+                    $edit_promotion     = nettoyer($_POST['promotion'] ?? '');
+                    $edit_promo_bdd     = ($edit_promotion !== '') ? mb_substr($edit_promotion, 0, 20, 'UTF-8') : null;
+                    $edit_annee_raw     = trim((string) ($_POST['annee_adhesion'] ?? ''));
+                    $edit_annee_bdd     = ($edit_annee_raw !== '' && ctype_digit($edit_annee_raw)) ? (int) $edit_annee_raw : null;
+                    $edit_est_alumni    = isset($_POST['est_alumni']) ? 1 : 0;
+                    $edit_aff_annuaire  = isset($_POST['afficher_dans_annuaire']) ? 1 : 0;
+
                     $email_bdd = ($edit_email !== '') ? $edit_email : null;
                     $stmtUpd = $mysqli->prepare("
                         UPDATE membres
                         SET nom = ?, prenom = ?, profile_type = ?, email = ?, telephone = ?,
-                            classe = ?, serie = ?, profession = ?, photo = ?
+                            classe = ?, serie = ?, profession = ?, photo = ?,
+                            commission_id = ?, fonction_club = ?, promotion = ?, annee_adhesion = ?,
+                            est_alumni = ?, afficher_dans_annuaire = ?
                         WHERE id = ?
                     ");
                     $stmtUpd->bind_param(
-                        "sssssssssi",
+                        "sssssssssissiiii",
                         $edit_nom,
                         $edit_prenom,
                         $edit_profile_type,
@@ -227,11 +267,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'], $_POST['id'
                         $serie_bdd,
                         $profession_bdd,
                         $photo_finale,
+                        $edit_commission_id,
+                        $edit_fonction_bdd,
+                        $edit_promo_bdd,
+                        $edit_annee_bdd,
+                        $edit_est_alumni,
+                        $edit_aff_annuaire,
                         $id
                     );
                     $stmtUpd->execute();
                     $stmtUpd->close();
 
+                    cslmdb_log_audit($mysqli, 'membre_modifier', 'membre', $id, "nom=" . $edit_prenom . ' ' . $edit_nom);
                     $_SESSION['message'] = "Informations de <strong>" . e($edit_prenom . ' ' . $edit_nom) . "</strong> mises à jour avec succès (la carte reflète automatiquement les changements).";
                     $_SESSION['type_message'] = "success";
                 }
@@ -247,6 +294,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'], $_POST['id'
             $stmt->bind_param("i", $id);
             $stmt->execute();
             cslmdb_synchroniser_statut_carte_membre($mysqli, $id, 'refuse');
+            cslmdb_log_audit($mysqli, 'membre_refuser', 'membre', $id, '');
             $_SESSION['message'] = "La candidature a été refusée (et la carte associée suspendue si existante).";
             $_SESSION['type_message'] = "success";
         } catch (Throwable $e) {
@@ -269,6 +317,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'], $_POST['id'
                 supprimer_media('../uploads/membres/' . basename($mRow['photo']), $mRow['photo']);
             }
 
+            cslmdb_log_audit($mysqli, 'membre_supprimer', 'membre', $id, '');
             $_SESSION['message'] = "Le membre a été supprimé avec succès.";
             $_SESSION['type_message'] = "success";
         } catch (Throwable $e) {
@@ -283,6 +332,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'], $_POST['id'
             $stmt->execute();
             cslmdb_synchroniser_statut_carte_membre($mysqli, $id, 'en_attente');
 
+            cslmdb_log_audit($mysqli, 'membre_devalider', 'membre', $id, '');
             $_SESSION['message'] = "Le membre a été dévalidé et replacé en attente (sa carte est mise en attente sans perte de numéro).";
             $_SESSION['type_message'] = "success";
         } catch (Throwable $e) {
@@ -295,8 +345,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'], $_POST['id'
     rediriger(cslmdb_build_membres_redirect($current_tab_for_redirect, $current_profil_for_redirect, $current_q_for_redirect));
 }
 
-// Récupérer les membres (avec filtres profil + recherche)
+// Récupérer les commissions actives, réglages annuaire et membres (avec filtres profil + recherche)
 $stats_profils = cslmdb_statistiques_profils($mysqli);
+$annuaire_settings = cslmdb_get_settings($mysqli);
+$commissions_liste = [];
+try {
+    if ($resComm = $mysqli->query("SELECT id, nom FROM commissions WHERE actif = 1 ORDER BY ordre_affichage ASC, nom ASC")) {
+        $commissions_liste = $resComm->fetch_all(MYSQLI_ASSOC);
+    }
+} catch (Throwable $e) {
+    error_log('CSLMDB commissions list warning: ' . $e->getMessage());
+}
 $membresAttente = [];
 $membresValides = [];
 $membresRefuses = [];
@@ -351,10 +410,16 @@ try {
             'profileType' => cslmdb_normaliser_profile_type($m['profile_type'] ?? 'eleve'),
             'email'       => (string) ($m['email'] ?? ''),
             'telephone'   => (string) ($m['telephone'] ?? ''),
-            'classe'      => cslmdb_formater_classe($m['classe'] ?? ''),
-            'serie'       => (string) ($m['serie'] ?? ''),
-            'profession'  => (string) ($m['profession'] ?? ''),
-            'photoUrl'    => cslmdb_url_photo_membre($m['photo'] ?? null, '../') ?: '../assets/default-avatar.svg',
+            'classe'           => cslmdb_formater_classe($m['classe'] ?? ''),
+            'serie'            => (string) ($m['serie'] ?? ''),
+            'profession'       => (string) ($m['profession'] ?? ''),
+            'commissionId'     => !empty($m['commission_id']) ? (string) ((int) $m['commission_id']) : '',
+            'fonctionClub'     => (string) ($m['fonction_club'] ?? ''),
+            'promotion'        => (string) ($m['promotion'] ?? ''),
+            'anneeAdhesion'    => !empty($m['annee_adhesion']) ? (string) ((int) $m['annee_adhesion']) : '',
+            'estAlumni'        => !empty($m['est_alumni']) ? 1 : 0,
+            'afficherAnnuaire' => (!isset($m['afficher_dans_annuaire']) || (int) $m['afficher_dans_annuaire'] === 1) ? 1 : 0,
+            'photoUrl'         => cslmdb_url_photo_membre($m['photo'] ?? null, '../') ?: '../assets/default-avatar.svg',
         ];
     }
 } catch (Throwable $e) {
@@ -519,6 +584,9 @@ main {
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
                 <h1 class="h2 mb-0">Gestion des membres</h1>
                 <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-outline-info" data-bs-toggle="modal" data-bs-target="#modalConfidentialiteAnnuaire">
+                        <i class="fas fa-user-shield me-1"></i> Confidentialité Annuaire
+                    </button>
                     <a href="gestion-cartes.php" class="btn btn-primary">
                         <i class="fas fa-id-card me-1"></i> Cartes de membres
                     </a>
@@ -980,6 +1048,38 @@ endforeach;
                             <input type="email" class="form-control" id="edit-email" name="email" placeholder="exemple@gmail.com">
                         </div>
 
+                        <div class="col-md-6">
+                            <label for="edit-commission-id" class="form-label fw-bold">Commission</label>
+                            <select class="form-select" id="edit-commission-id" name="commission_id">
+                                <option value="">Aucune commission assignée</option>
+                                <?php foreach ($commissions_liste as $commOpt): ?>
+                                    <option value="<?php echo (int) $commOpt['id']; ?>"><?php echo htmlspecialchars($commOpt['nom']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="edit-fonction-club" class="form-label fw-bold">Fonction au sein du club</label>
+                            <input type="text" class="form-control" id="edit-fonction-club" name="fonction_club" maxlength="100" placeholder="Ex: Président, Secrétaire, Membre actif...">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="edit-promotion" class="form-label fw-bold">Promotion</label>
+                            <input type="text" class="form-control" id="edit-promotion" name="promotion" maxlength="20" placeholder="Ex: 2025">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="edit-annee-adhesion" class="form-label fw-bold">Année d'adhésion</label>
+                            <input type="number" class="form-control" id="edit-annee-adhesion" name="annee_adhesion" min="1990" max="<?php echo (int) date('Y') + 1; ?>" placeholder="Ex: 2024">
+                        </div>
+                        <div class="col-md-4 d-flex flex-column justify-content-end gap-1 pb-1">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="edit-afficher-annuaire" name="afficher_dans_annuaire" value="1">
+                                <label class="form-check-label small fw-bold" for="edit-afficher-annuaire">Visible dans l'annuaire</label>
+                            </div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="edit-est-alumni" name="est_alumni" value="1">
+                                <label class="form-check-label small fw-bold" for="edit-est-alumni">Statut Ancien (Alumni)</label>
+                            </div>
+                        </div>
+
                         <div class="col-12">
                             <label for="edit-photo" class="form-label fw-bold">Photo (facultatif — laisser vide pour conserver l'actuelle)</label>
                             <div class="d-flex align-items-center gap-3">
@@ -992,6 +1092,63 @@ endforeach;
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
                     <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Enregistrer les modifications</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modale Confidentialité de l'Annuaire Public -->
+<div class="modal fade" id="modalConfidentialiteAnnuaire" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content text-dark">
+            <form method="post" action="gestion-membres.php">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title"><i class="fas fa-user-shield me-2 text-info"></i>Confidentialité de l'Annuaire Public</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                </div>
+                <div class="modal-body">
+                    <?php echo cslmdb_csrf_input(); ?>
+                    <input type="hidden" name="maj_confidentialite_annuaire" value="1">
+                    <input type="hidden" name="tab" value="<?php echo htmlspecialchars($active_tab); ?>">
+                    <input type="hidden" name="return_profil" value="<?php echo htmlspecialchars($filtre_profil); ?>">
+                    <input type="hidden" name="return_q" value="<?php echo htmlspecialchars($recherche_q); ?>">
+
+                    <p class="small text-muted mb-3">
+                        Choisissez les champs visibles publiquement sur <strong>annuaire.php</strong>.
+                        Les numéros de téléphone et adresses e-mail restent strictement confidentiels dans tous les cas.
+                    </p>
+
+                    <div class="list-group">
+                        <label class="list-group-item d-flex justify-content-between align-items-center">
+                            <span><i class="fas fa-image me-2 text-primary"></i>Afficher les photos de profil</span>
+                            <input class="form-check-input" type="checkbox" name="annuaire_afficher_photo" value="1" <?php echo (($annuaire_settings['annuaire_afficher_photo'] ?? '1') === '1') ? 'checked' : ''; ?>>
+                        </label>
+                        <label class="list-group-item d-flex justify-content-between align-items-center">
+                            <span><i class="fas fa-id-badge me-2 text-primary"></i>Afficher le numéro de membre</span>
+                            <input class="form-check-input" type="checkbox" name="annuaire_afficher_numero" value="1" <?php echo (($annuaire_settings['annuaire_afficher_numero'] ?? '1') === '1') ? 'checked' : ''; ?>>
+                        </label>
+                        <label class="list-group-item d-flex justify-content-between align-items-center">
+                            <span><i class="fas fa-graduation-cap me-2 text-primary"></i>Afficher la classe/série ou la profession</span>
+                            <input class="form-check-input" type="checkbox" name="annuaire_afficher_classe" value="1" <?php echo (($annuaire_settings['annuaire_afficher_classe'] ?? '1') === '1') ? 'checked' : ''; ?>>
+                        </label>
+                        <label class="list-group-item d-flex justify-content-between align-items-center">
+                            <span><i class="fas fa-sitemap me-2 text-primary"></i>Afficher la commission</span>
+                            <input class="form-check-input" type="checkbox" name="annuaire_afficher_commission" value="1" <?php echo (($annuaire_settings['annuaire_afficher_commission'] ?? '1') === '1') ? 'checked' : ''; ?>>
+                        </label>
+                        <label class="list-group-item d-flex justify-content-between align-items-center">
+                            <span><i class="fas fa-user-tag me-2 text-primary"></i>Afficher la fonction au sein du club</span>
+                            <input class="form-check-input" type="checkbox" name="annuaire_afficher_fonction" value="1" <?php echo (($annuaire_settings['annuaire_afficher_fonction'] ?? '1') === '1') ? 'checked' : ''; ?>>
+                        </label>
+                        <label class="list-group-item d-flex justify-content-between align-items-center">
+                            <span><i class="fas fa-calendar-alt me-2 text-primary"></i>Afficher l'année d'adhésion / promotion</span>
+                            <input class="form-check-input" type="checkbox" name="annuaire_afficher_annee" value="1" <?php echo (($annuaire_settings['annuaire_afficher_annee'] ?? '1') === '1') ? 'checked' : ''; ?>>
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Enregistrer</button>
                 </div>
             </form>
         </div>
@@ -1069,6 +1226,12 @@ function ouvrirModalEditionMembre(id, tab) {
     document.getElementById('edit-profession').value = m.profession || '';
     document.getElementById('edit-telephone').value = m.telephone || '';
     document.getElementById('edit-email').value = m.email || '';
+    document.getElementById('edit-commission-id').value = m.commissionId || '';
+    document.getElementById('edit-fonction-club').value = m.fonctionClub || '';
+    document.getElementById('edit-promotion').value = m.promotion || '';
+    document.getElementById('edit-annee-adhesion').value = m.anneeAdhesion || '';
+    document.getElementById('edit-est-alumni').checked = !!m.estAlumni;
+    document.getElementById('edit-afficher-annuaire').checked = (m.afficherAnnuaire === undefined) ? true : !!m.afficherAnnuaire;
     document.getElementById('edit-photo').value = '';
     document.getElementById('edit-photo-preview').src = m.photoUrl || '../assets/default-avatar.svg';
 

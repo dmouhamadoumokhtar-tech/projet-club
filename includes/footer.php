@@ -14,6 +14,9 @@ $footer_prefixe = (strpos((string) ($_SERVER['PHP_SELF'] ?? ''), 'admin/') !== f
                 <div class="col-md-4 mb-3">
                     <h5>Navigation</h5>
                     <ul class="list-unstyled small mb-0">
+                        <li><a href="<?php echo $footer_prefixe; ?>annuaire.php" class="text-muted text-decoration-none">Annuaire des membres</a></li>
+                        <li><a href="<?php echo $footer_prefixe; ?>alumni.php" class="text-muted text-decoration-none">Nos Alumni &amp; Histoire</a></li>
+                        <li><a href="<?php echo $footer_prefixe; ?>organisation.php" class="text-muted text-decoration-none">Organisation &amp; Commissions</a></li>
                         <li><a href="<?php echo $footer_prefixe; ?>projets.php" class="text-muted text-decoration-none">Nos projets</a></li>
                         <li><a href="<?php echo $footer_prefixe; ?>galerie.php" class="text-muted text-decoration-none">Galerie</a></li>
                         <li><a href="<?php echo $footer_prefixe; ?>informations.php" class="text-muted text-decoration-none">Informations</a></li>

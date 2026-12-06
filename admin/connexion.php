@@ -4,6 +4,8 @@
  */
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
+require_once '../includes/plateforme.php';
+cslmdb_assurer_schema_phase1($mysqli);
 session_start();
 
 if (estAdmin()) {
@@ -29,11 +31,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $admin = $stmt->get_result()->fetch_assoc();
 
             if ($admin && password_verify($mot_de_passe, $admin['mot_de_passe'])) {
-                session_regenerate_id(true);
-                $_SESSION['admin_id'] = (int) $admin['id'];
-                $_SESSION['role'] = 'admin';
-                unset($_SESSION['utilisateur_id']);
-                rediriger('index.php');
+                if ((int) ($admin['actif'] ?? 1) !== 1) {
+                    $erreur = "Ce compte administrateur est désactivé.";
+                } else {
+                    session_regenerate_id(true);
+                    $_SESSION['admin_id'] = (int) $admin['id'];
+                    $_SESSION['role'] = 'admin';
+                    $_SESSION['admin_role'] = !empty($admin['role_admin']) ? $admin['role_admin'] : 'super_admin';
+                    $_SESSION['admin_commission_id'] = !empty($admin['commission_id']) ? (int) $admin['commission_id'] : null;
+                    unset($_SESSION['utilisateur_id']);
+                    cslmdb_log_audit($mysqli, 'admin_login', 'admins', (int) $admin['id'], 'Connexion au panneau admin (' . $_SESSION['admin_role'] . ')', 'admin', (int) $admin['id']);
+                    rediriger('index.php');
+                }
             } else {
                 $erreur = "Email ou mot de passe incorrect.";
             }

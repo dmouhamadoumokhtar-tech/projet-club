@@ -9,18 +9,14 @@
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
 require_once '../includes/cartes_membres.php';
+require_once '../includes/plateforme.php';
 
-cslmdb_assurer_schema_cartes($mysqli);
+cslmdb_assurer_schema_phase1($mysqli);
 
 // Démarrer la session
 session_start();
 
-// Vérifier si l'utilisateur est connecté et est un administrateur
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin' || !isset($_SESSION['admin_id'])) {
-    $_SESSION['message'] = "Vous devez être connecté en tant qu'administrateur pour accéder à cette page.";
-    $_SESSION['type_message'] = "error";
-    rediriger('connexion.php');
-}
+cslmdb_exiger_permission('dashboard');
 
 // Récupérer les statistiques
 $nombre_membres_valides = getNombreMembresParStatut($mysqli, 'valide');
@@ -42,6 +38,25 @@ $stmt = $mysqli->prepare("SELECT COUNT(*) FROM messages_contact WHERE lu = 0");
 $stmt->execute();
 $nombre_messages_non_lus = $stmt->get_result()->fetch_row()[0];
 
+// Statistiques Phase 1 (Alumni, Commissions, Journal d'audit)
+$nb_alumni_valides = 0;
+$nb_alumni_attente = 0;
+$nb_commissions_actives = 0;
+$derniers_audits = [];
+try {
+    $nb_alumni_valides = (int) $mysqli->query("SELECT COUNT(*) FROM alumni_profiles WHERE statut = 'valide'")->fetch_row()[0];
+    $nb_alumni_attente = (int) $mysqli->query("SELECT COUNT(*) FROM alumni_profiles WHERE statut = 'en_attente'")->fetch_row()[0];
+    $nb_commissions_actives = (int) $mysqli->query("SELECT COUNT(*) FROM commissions WHERE actif = 1")->fetch_row()[0];
+    if ($resAud = $mysqli->query("SELECT action, entity_type, entity_id, details, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 5")) {
+        $derniers_audits = $resAud->fetch_all(MYSQLI_ASSOC);
+    }
+} catch (Throwable $e) {
+    error_log('CSLMDB admin index phase1 stats warning: ' . $e->getMessage());
+}
+
+$role_admin_code = cslmdb_role_admin();
+$role_admin_label = cslmdb_roles_admin_labels()[$role_admin_code] ?? 'Administrateur';
+
 // Titre de la page pour l'affichage dans l'en-tête
 $titre_page = "Administration";
 
@@ -49,8 +64,11 @@ $titre_page = "Administration";
 require_once '../includes/header.php';
 ?>
 
-<div class="d-flex align-items-center justify-content-between mb-4">
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
     <h1 class="h2 mb-0">Tableau de bord d'administration</h1>
+    <span class="badge bg-dark border border-info text-info px-3 py-2">
+        <i class="fas fa-user-shield me-1"></i> <?php echo htmlspecialchars($role_admin_label); ?>
+    </span>
 </div>
 
 <div class="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-4 mb-5">
@@ -200,6 +218,25 @@ require_once '../includes/header.php';
             <div class="col-md-4 mb-2">
                 <a href="gestion-galerie.php" class="btn btn-outline-primary d-flex align-items-center justify-content-center gap-2 w-100 py-3">
                     <i class="fas fa-images"></i> Gérer la galerie
+                </a>
+            </div>
+            <?php if (cslmdb_a_permission('alumni')): ?>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-alumni.php" class="btn btn-outline-primary d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-graduation-cap"></i> Alumni &amp; Frise (<?php echo $nb_alumni_valides; ?><?php echo $nb_alumni_attente > 0 ? ' • ' . $nb_alumni_attente . ' en attente' : ''; ?>)
+                </a>
+            </div>
+            <?php endif; ?>
+            <?php if (cslmdb_a_permission('organisation_commission')): ?>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-organisation.php" class="btn btn-outline-primary d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-sitemap"></i> Commissions &amp; Bureau (<?php echo $nb_commissions_actives; ?>)
+                </a>
+            </div>
+            <?php endif; ?>
+            <div class="col-md-4 mb-2">
+                <a href="../annuaire.php" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-address-book"></i> Voir l'annuaire public
                 </a>
             </div>
             <?php if ($nombre_candidatures_attente > 0): ?>
@@ -363,6 +400,39 @@ require_once '../includes/header.php';
         <?php endif; ?>
     </div>
 </div>
+
+<?php if (!empty($derniers_audits)): ?>
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+        <h2 class="h6 mb-0"><i class="fas fa-clipboard-list text-info me-2"></i>Journal d'audit récent</h2>
+        <span class="badge bg-secondary">5 dernières actions</span>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Action</th>
+                        <th>Cible</th>
+                        <th>Détails</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($derniers_audits as $aud): ?>
+                    <tr>
+                        <td><span class="badge bg-dark font-monospace"><?php echo htmlspecialchars($aud['action']); ?></span></td>
+                        <td><?php echo htmlspecialchars($aud['entity_type'] . (!empty($aud['entity_id']) ? ' #' . (int) $aud['entity_id'] : '')); ?></td>
+                        <td class="text-muted small"><?php echo htmlspecialchars(mb_strimwidth((string) ($aud['details'] ?? ''), 0, 80, '...')); ?></td>
+                        <td class="small text-muted"><?php echo htmlspecialchars((string) $aud['created_at']); ?></td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <?php
 // Inclure le pied de page
