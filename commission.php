@@ -56,27 +56,43 @@ if (!$commission) {
     exit();
 }
 
-// Charger les membres de cette commission (projection strictement publique : jamais d'email ni téléphone)
+// Charger les membres de cette commission uniquement si l'utilisateur est connecté (projection sans email ni téléphone)
+$est_membre_connecte = estConnecte();
 $membres_commission = [];
+$nb_membres_commission = 0;
 $projets_recents = [];
 $infos_recentes = [];
 
 try {
-    $stmtM = $mysqli->prepare("
-        SELECT m.id, m.prenom, m.nom, m.profile_type, m.classe, m.serie, m.profession, m.photo,
-               m.fonction_club, m.afficher_photo_annuaire, m.afficher_classe_annuaire, c.numero_membre
-        FROM membres m
-        LEFT JOIN cartes_membres c ON c.membre_id = m.id
-        WHERE m.commission_id = ?
-          AND m.statut = 'valide'
-          AND COALESCE(m.afficher_dans_annuaire, 1) = 1
-        ORDER BY m.nom ASC, m.prenom ASC
-    ");
     $cid = (int) $commission['id'];
-    $stmtM->bind_param("i", $cid);
-    $stmtM->execute();
-    $membres_commission = $stmtM->get_result()->fetch_all(MYSQLI_ASSOC);
-    $stmtM->close();
+    if ($est_membre_connecte) {
+        $stmtM = $mysqli->prepare("
+            SELECT m.id, m.prenom, m.nom, m.profile_type, m.classe, m.serie, m.profession, m.photo,
+                   m.fonction_club, m.afficher_photo_annuaire, m.afficher_classe_annuaire, c.numero_membre
+            FROM membres m
+            LEFT JOIN cartes_membres c ON c.membre_id = m.id
+            WHERE m.commission_id = ?
+              AND m.statut = 'valide'
+              AND COALESCE(m.afficher_dans_annuaire, 1) = 1
+            ORDER BY m.nom ASC, m.prenom ASC
+        ");
+        $stmtM->bind_param("i", $cid);
+        $stmtM->execute();
+        $membres_commission = $stmtM->get_result()->fetch_all(MYSQLI_ASSOC);
+        $nb_membres_commission = count($membres_commission);
+        $stmtM->close();
+    } else {
+        $stmtCntM = $mysqli->prepare("
+            SELECT COUNT(*) FROM membres
+            WHERE commission_id = ?
+              AND statut = 'valide'
+              AND COALESCE(afficher_dans_annuaire, 1) = 1
+        ");
+        $stmtCntM->bind_param("i", $cid);
+        $stmtCntM->execute();
+        $nb_membres_commission = (int) $stmtCntM->get_result()->fetch_row()[0];
+        $stmtCntM->close();
+    }
 
     $resP = $mysqli->query("SELECT id, titre, description, date_creation FROM projets ORDER BY date_creation DESC LIMIT 3");
     if ($resP) {
@@ -180,14 +196,25 @@ require_once 'includes/header.php';
         <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
             <h2 class="h3 text-white mb-0">
                 <i class="fas fa-users text-accent me-2"></i>Membres de la commission
-                <span class="badge bg-info text-dark ms-2"><?php echo count($membres_commission); ?></span>
+                <span class="badge bg-info text-dark ms-2"><?php echo (int) $nb_membres_commission; ?></span>
             </h2>
             <a href="annuaire.php?commission=<?php echo (int) $commission['id']; ?>" class="btn btn-sm btn-glass rounded-pill">
                 Filtrer dans l'annuaire <i class="fas fa-arrow-right ms-1"></i>
             </a>
         </div>
 
-        <?php if (empty($membres_commission)): ?>
+        <?php if (!$est_membre_connecte): ?>
+            <div class="card-glass p-4 text-center">
+                <i class="fas fa-lock fa-2x text-accent mb-3"></i>
+                <h3 class="h5 text-white mb-2">Liste réservée aux membres connectés</h3>
+                <p class="text-secondary small mb-3">
+                    Pour protéger la vie privée de nos membres, connectez-vous avec votre compte CSLMDB pour consulter la liste des membres de cette commission.
+                </p>
+                <a href="connexion.php?redirect=<?php echo urlencode('commission.php?slug=' . $commission['slug']); ?>" class="btn btn-accent btn-sm rounded-pill px-4">
+                    <i class="fas fa-sign-in-alt me-2"></i>Se connecter
+                </a>
+            </div>
+        <?php elseif (empty($membres_commission)): ?>
             <div class="card-glass p-4 text-center text-secondary">
                 Aucun membre n'est encore rattaché publiquement à cette commission.
             </div>

@@ -12,6 +12,12 @@ require_once 'includes/plateforme.php';
 
 session_start();
 
+if (!estConnecte()) {
+    $_SESSION['message'] = "L'annuaire des membres est réservé aux membres connectés. Veuillez vous connecter avec votre compte pour y accéder.";
+    $_SESSION['type_message'] = "info";
+    rediriger('connexion.php?redirect=annuaire.php');
+}
+
 cslmdb_assurer_schema_phase1($mysqli);
 $settings = cslmdb_get_settings($mysqli);
 
@@ -383,7 +389,7 @@ require_once 'includes/header.php';
     <div class="card-glass mt-5 p-4 text-center">
         <p class="mb-2 text-secondary small">
             <i class="fas fa-shield-alt text-accent me-2"></i>
-            Conformément à la politique de confidentialité du CSLMDB, les numéros de téléphone et adresses e-mail personnelles ne sont jamais affichés dans l'annuaire public.
+            Conformément à la politique de confidentialité du CSLMDB, les numéros de téléphone et adresses e-mail personnelles ne sont jamais affichés dans l'annuaire des membres (accès réservé aux membres connectés).
         </p>
         <div class="d-flex justify-content-center flex-wrap gap-2 mt-2">
             <a href="alumni.php" class="btn btn-sm btn-glass rounded-pill px-3">

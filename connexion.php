@@ -8,7 +8,17 @@ require_once 'includes/fonctions.php';
 
 session_start();
 
+$redirect_demande = trim((string) ($_POST['redirect'] ?? $_GET['redirect'] ?? ''));
+$redirect_valide = '';
+if (in_array($redirect_demande, ['annuaire.php', 'mon-espace.php', 'organisation.php'], true)
+    || preg_match('/^commission\.php\?slug=[a-z0-9-]+$/i', $redirect_demande)) {
+    $redirect_valide = $redirect_demande;
+}
+
 if (estConnecte()) {
+    if ($redirect_valide !== '') {
+        rediriger($redirect_valide);
+    }
     rediriger(estAdmin() ? 'admin/index.php' : 'mon-espace.php');
 }
 
@@ -41,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['utilisateur_id'] = (int) $membre['id'];
                 $_SESSION['role'] = 'membre';
                 unset($_SESSION['admin_id']);
-                rediriger('mon-espace.php');
+                rediriger($redirect_valide !== '' ? $redirect_valide : 'mon-espace.php');
             } else {
                 $erreur = "Identifiant ou mot de passe incorrect.";
             }
@@ -74,6 +84,9 @@ require_once 'includes/header.php';
 
                     <form method="post" action="">
                         <?php echo cslmdb_csrf_input(); ?>
+                        <?php if ($redirect_valide !== ''): ?>
+                            <input type="hidden" name="redirect" value="<?php echo e($redirect_valide); ?>">
+                        <?php endif; ?>
                         <div class="mb-4">
                             <label for="identifiant" class="form-label text-accent text-uppercase fw-bold">Email ou Téléphone</label>
                             <div class="input-group">

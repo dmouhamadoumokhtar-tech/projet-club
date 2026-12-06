@@ -125,7 +125,7 @@ $css_version = '20261206b';
                                 Le Club
                             </a>
                             <ul class="dropdown-menu dropdown-menu-glass" aria-labelledby="navClubDropdown">
-                                <li><a class="dropdown-item <?php echo getClasseActive('annuaire', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>annuaire.php"><i class="fas fa-address-book me-2 text-accent"></i>Annuaire des membres</a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('annuaire', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>annuaire.php"><i class="fas fa-address-book me-2 text-accent"></i>Annuaire des membres<?php if (!estConnecte()): ?> <i class="fas fa-lock ms-1 small opacity-75"></i><?php endif; ?></a></li>
                                 <li><a class="dropdown-item <?php echo getClasseActive('alumni', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>alumni.php"><i class="fas fa-user-graduate me-2 text-accent"></i>Nos Alumni &amp; Histoire</a></li>
                                 <li><a class="dropdown-item <?php echo ($page_active === 'organisation' || $page_active === 'commission') ? 'active' : ''; ?>" href="<?php echo $prefixe_chemin; ?>organisation.php"><i class="fas fa-sitemap me-2 text-accent"></i>Organisation &amp; Commissions</a></li>
                             </ul>
