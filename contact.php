@@ -1,92 +1,86 @@
 <?php
 /**
- * Page de contact
- * 
- * Formulaire permettant aux visiteurs de contacter le club
+ * Page de contact — CSLMDB
  */
 
-// Inclure les fichiers nécessaires
 require_once 'includes/db.php';
 require_once 'includes/fonctions.php';
+require_once 'includes/config_mail.php';
 
-// Démarrer la session
 session_start();
 
-// Initialiser les variables
-$nom = $email = $objet = $message = '';
+$nom = '';
+$email = '';
+$objet = nettoyer($_GET['sujet'] ?? '');
+$message = '';
 $erreurs = [];
 
-// Traitement du formulaire si soumis
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    // Récupérer et nettoyer les données du formulaire
+    // Champ pot-de-miel anti-spam invisible
+    if (!empty($_POST['website'])) {
+        $_SESSION['message'] = "Votre message a été envoyé avec succès. Nous vous répondrons dans les plus brefs délais.";
+        $_SESSION['type_message'] = "success";
+        rediriger('contact.php');
+    }
+
     $nom = nettoyer($_POST['nom'] ?? '');
     $email = nettoyer($_POST['email'] ?? '');
     $objet = nettoyer($_POST['objet'] ?? '');
-    $message = $_POST['message'] ?? ''; // Ne pas nettoyer le message pour préserver les sauts de ligne
-    
-    // Validation
-    if (empty($nom)) {
-        $erreurs['nom'] = "Le nom est obligatoire";
+    $message = trim((string) ($_POST['message'] ?? ''));
+
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $erreurs['general'] = "Jeton de sécurité expiré. Veuillez réessayer.";
     }
-    
-    if (empty($email)) {
-        $erreurs['email'] = "L'email est obligatoire";
+    if ($nom === '') {
+        $erreurs['nom'] = "Le nom est obligatoire.";
+    }
+    if ($email === '') {
+        $erreurs['email'] = "L'e-mail est obligatoire.";
     } elseif (!estEmailValide($email)) {
-        $erreurs['email'] = "L'email n'est pas valide";
+        $erreurs['email'] = "L'adresse e-mail n'est pas valide.";
     }
-    
-    if (empty($objet)) {
-        $erreurs['objet'] = "L'objet est obligatoire";
+    if ($objet === '') {
+        $erreurs['objet'] = "L'objet est obligatoire.";
     }
-    
-    if (empty($message)) {
-        $erreurs['message'] = "Le message est obligatoire";
+    if ($message === '') {
+        $erreurs['message'] = "Le message est obligatoire.";
     }
-    
-    // Si pas d'erreurs, enregistrer dans la base de données
+
     if (empty($erreurs)) {
         try {
-            // Préparer et exécuter la requête d'insertion
             $stmt = $mysqli->prepare("
                 INSERT INTO messages_contact (nom, email, objet, message, lu, date_envoi)
                 VALUES (?, ?, ?, ?, 0, NOW())
             ");
-            
             $stmt->bind_param("ssss", $nom, $email, $objet, $message);
             $stmt->execute();
-            
-            // Message de succès
+
             $_SESSION['message'] = "Votre message a été envoyé avec succès. Nous vous répondrons dans les plus brefs délais.";
             $_SESSION['type_message'] = "success";
-            
-            // Rediriger pour éviter la re-soumission du formulaire
             rediriger('contact.php');
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
+            error_log('CSLMDB contact insert error: ' . $e->getMessage());
             $erreurs['general'] = "Une erreur est survenue lors de l'envoi du message. Veuillez réessayer.";
-            // En développement, on pourrait afficher : $e->getMessage()
         }
     }
 }
 
-// Titre de la page pour l'affichage dans l'en-tête
 $titre_page = "Contact";
-
-// Inclure l'en-tête
 require_once 'includes/header.php';
 ?>
 
-<div class="container py-5" style="margin-top: 100px;">
+<div class="container py-5" style="margin-top: 80px;">
     <h1 class="page-title-glass mb-5">Nous <span class="text-accent">Contacter</span></h1>
 
     <div class="row justify-content-center g-4">
         <div class="col-lg-5">
             <div class="card-glass h-100">
                 <div class="mb-4 text-center">
-                     <i class="fas fa-envelope-open-text text-accent" style="font-size: 3rem;"></i>
+                    <i class="fas fa-envelope-open-text text-accent" style="font-size: 3rem;"></i>
                 </div>
                 <h3 class="h4 text-white mb-4 text-center">Coordonnées</h3>
                 <p class="text-secondary mb-4 text-center">Vous avez des questions sur nos activités ? Vous souhaitez en savoir plus sur le Club Scientifique ? N'hésitez pas à nous contacter !</p>
-                
+
                 <ul class="list-unstyled mb-0 px-3">
                     <li class="mb-4 d-flex align-items-center">
                         <div class="me-3 text-accent" style="font-size: 1.5rem; width: 40px; text-align: center;"><i class="fas fa-map-marker-alt"></i></div>
@@ -97,62 +91,60 @@ require_once 'includes/header.php';
                     </li>
                     <li class="mb-4 d-flex align-items-center">
                         <div class="me-3 text-accent" style="font-size: 1.5rem; width: 40px; text-align: center;"><i class="fas fa-envelope"></i></div>
-                        <div>
+                        <div style="min-width:0;">
                             <strong class="text-white d-block">Email</strong>
-                            <span class="text-secondary">contact@cslmdb.sn</span>
+                            <a href="mailto:<?php echo htmlspecialchars(CLUB_CONTACT_EMAIL, ENT_QUOTES, 'UTF-8'); ?>" class="text-secondary text-decoration-none" style="word-break: break-all;">
+                                <?php echo htmlspecialchars(CLUB_CONTACT_EMAIL, ENT_QUOTES, 'UTF-8'); ?>
+                            </a>
                         </div>
                     </li>
                     <li class="d-flex align-items-center">
                         <div class="me-3 text-accent" style="font-size: 1.5rem; width: 40px; text-align: center;"><i class="fas fa-phone"></i></div>
                         <div>
                             <strong class="text-white d-block">Téléphone</strong>
-                            <span class="text-secondary">+221 77 588 97 11</span>
+                            <a href="tel:+221775889711" class="text-secondary text-decoration-none">+221 77 588 97 11</a>
                         </div>
                     </li>
                 </ul>
             </div>
         </div>
-        
+
         <div class="col-lg-7">
             <div class="card-glass h-100">
                 <h3 class="h4 text-white mb-4"><i class="fas fa-paper-plane me-2 text-accent"></i>Envoyer un message</h3>
-                
+
                 <?php if (isset($erreurs['general'])): ?>
-                    <div class="alert alert-danger">
-                        <?php echo $erreurs['general']; ?>
-                    </div>
+                    <div class="alert alert-danger"><?php echo e($erreurs['general']); ?></div>
                 <?php endif; ?>
-                
+
                 <form method="post" action="">
+                    <?php echo cslmdb_csrf_input(); ?>
+                    <div style="position:absolute;left:-9999px;" aria-hidden="true">
+                        <label for="website">Site web</label>
+                        <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+                    </div>
+
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label for="nom" class="form-label text-accent text-uppercase fw-bold">Nom complet *</label>
-                            <input type="text" class="form-control form-control-glass <?php echo isset($erreurs['nom']) ? 'is-invalid' : ''; ?>" id="nom" name="nom" value="<?php echo htmlspecialchars($nom); ?>" required placeholder="Votre nom">
-                            <div class="invalid-feedback">
-                                <?php echo $erreurs['nom'] ?? ''; ?>
-                            </div>
+                            <input type="text" class="form-control form-control-glass <?php echo isset($erreurs['nom']) ? 'is-invalid' : ''; ?>" id="nom" name="nom" value="<?php echo e($nom); ?>" required placeholder="Votre nom">
+                            <div class="invalid-feedback"><?php echo isset($erreurs['nom']) ? e($erreurs['nom']) : ''; ?></div>
                         </div>
                         <div class="col-md-6 mb-3">
                             <label for="email" class="form-label text-accent text-uppercase fw-bold">Email *</label>
-                            <input type="email" class="form-control form-control-glass <?php echo isset($erreurs['email']) ? 'is-invalid' : ''; ?>" id="email" name="email" value="<?php echo htmlspecialchars($email); ?>" required placeholder="votre@email.com">
-                            <div class="invalid-feedback">
-                                <?php echo $erreurs['email'] ?? ''; ?>
-                            </div>
+                            <input type="email" class="form-control form-control-glass <?php echo isset($erreurs['email']) ? 'is-invalid' : ''; ?>" id="email" name="email" value="<?php echo e($email); ?>" required placeholder="votre@email.com">
+                            <div class="invalid-feedback"><?php echo isset($erreurs['email']) ? e($erreurs['email']) : ''; ?></div>
                         </div>
                     </div>
                     <div class="mb-3">
                         <label for="objet" class="form-label text-accent text-uppercase fw-bold">Objet *</label>
-                        <input type="text" class="form-control form-control-glass <?php echo isset($erreurs['objet']) ? 'is-invalid' : ''; ?>" id="objet" name="objet" value="<?php echo htmlspecialchars($objet); ?>" required placeholder="Sujet de votre message">
-                        <div class="invalid-feedback">
-                            <?php echo $erreurs['objet'] ?? ''; ?>
-                        </div>
+                        <input type="text" class="form-control form-control-glass <?php echo isset($erreurs['objet']) ? 'is-invalid' : ''; ?>" id="objet" name="objet" value="<?php echo e($objet); ?>" required placeholder="Sujet de votre message">
+                        <div class="invalid-feedback"><?php echo isset($erreurs['objet']) ? e($erreurs['objet']) : ''; ?></div>
                     </div>
                     <div class="mb-3">
                         <label for="message" class="form-label text-accent text-uppercase fw-bold">Message *</label>
-                        <textarea class="form-control form-control-glass <?php echo isset($erreurs['message']) ? 'is-invalid' : ''; ?>" id="message" name="message" rows="5" required placeholder="Votre message ici..."><?php echo htmlspecialchars($message); ?></textarea>
-                        <div class="invalid-feedback">
-                            <?php echo $erreurs['message'] ?? ''; ?>
-                        </div>
+                        <textarea class="form-control form-control-glass <?php echo isset($erreurs['message']) ? 'is-invalid' : ''; ?>" id="message" name="message" rows="5" required placeholder="Votre message ici..."><?php echo e($message); ?></textarea>
+                        <div class="invalid-feedback"><?php echo isset($erreurs['message']) ? e($erreurs['message']) : ''; ?></div>
                     </div>
                     <p class="text-secondary small mb-4">* Champs obligatoires</p>
                     <div class="d-grid">
@@ -164,7 +156,4 @@ require_once 'includes/header.php';
     </div>
 </div>
 
-<?php
-// Inclure le pied de page
-require_once 'includes/footer.php';
-?>
+<?php require_once 'includes/footer.php'; ?>

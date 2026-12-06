@@ -144,34 +144,38 @@ require_once 'includes/header.php';
             <!-- Toutes les catégories -->
             <div class="tab-pane fade show active" id="all" role="tabpanel">
                 <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4 gallery-container">
-                    <?php foreach ($toutes_images as $image): ?>
+                    <?php foreach ($toutes_images as $image):
+                        $imgType = $image['type'] ?? 'image';
+                        $safeTitle = strip_tags(html_entity_decode((string) ($image['titre'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                        $safeDesc = strip_tags(html_entity_decode((string) ($image['description'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                    ?>
                         <div class="col">
-                            <a href="<?php echo htmlspecialchars(media_url('galerie', $image['fichier'])); ?>" 
+                            <a href="<?php echo htmlspecialchars(media_url('galerie', $image['fichier']), ENT_QUOTES, 'UTF-8'); ?>" 
                                class="card-glass d-block p-2 h-100 text-decoration-none gallery-item glightbox" 
                                data-gallery="gallery-all"
-                               data-type="<?php echo $image['type'] === 'video' ? 'video' : 'image'; ?>"
+                               data-type="<?php echo $imgType === 'video' ? 'video' : 'image'; ?>"
                                data-effect="fade"
-                               data-title="<?php echo htmlspecialchars($image['titre']); ?>"
-                               data-description="<?php echo htmlspecialchars($image['description'] ?? ''); ?>">
+                               data-title="<?php echo htmlspecialchars($safeTitle, ENT_QUOTES, 'UTF-8'); ?>"
+                               data-description="<?php echo htmlspecialchars($safeDesc, ENT_QUOTES, 'UTF-8'); ?>">
                                 <div style="height: 250px; overflow: hidden; border-radius: 8px; position: relative; background: #0a192f;">
-                                    <?php if ($image['type'] === 'video'): ?>
+                                    <?php if ($imgType === 'video'): ?>
                                         <span class="video-badge"><i class="fas fa-video me-1"></i>Vidéo</span>
-                                        <video src="<?php echo htmlspecialchars(media_url('galerie', $image['fichier'])); ?>#t=0.5" 
+                                        <video src="<?php echo htmlspecialchars(media_url('galerie', $image['fichier']), ENT_QUOTES, 'UTF-8'); ?>#t=0.5" 
                                                class="w-100 h-100 object-fit-cover preview-video"
                                                muted playsinline preload="metadata"></video>
-                                        <div class="position-absolute top-50 start-50 translate-middle text-white pointer-events-none">
+                                        <div class="position-absolute top-50 start-50 translate-middle text-white pe-none">
                                             <i class="fas fa-play-circle fa-4x" style="opacity: 0.9; color: #64ffda; text-shadow: 0 4px 12px rgba(0,0,0,0.6);"></i>
                                         </div>
                                     <?php else: ?>
-                                        <img src="<?php echo htmlspecialchars(media_url('galerie', $image['fichier'])); ?>" 
-                                             alt="<?php echo htmlspecialchars($image['titre']); ?>"
+                                        <img src="<?php echo htmlspecialchars(media_url('galerie', $image['fichier']), ENT_QUOTES, 'UTF-8'); ?>" 
+                                             alt="<?php echo e($image['titre']); ?>"
                                              loading="lazy"
                                              style="width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s;">
                                     <?php endif; ?>
                                 </div>
                                 <div class="mt-3 text-center">
-                                    <h5 class="text-white mb-1" style="font-size: 1.1rem;"><?php echo htmlspecialchars($image['titre']); ?></h5>
-                                    <small class="text-accent text-mono"><?php echo htmlspecialchars($image['categorie_nom']); ?></small>
+                                    <h5 class="text-white mb-1" style="font-size: 1.1rem;"><?php echo e($image['titre']); ?></h5>
+                                    <small class="text-accent text-mono"><?php echo e($image['categorie_nom']); ?></small>
                                 </div>
                             </a>
                         </div>
@@ -181,35 +185,39 @@ require_once 'includes/header.php';
 
             <!-- Catégories individuelles -->
             <?php foreach ($categories as $categorie): ?>
-                <div class="tab-pane fade" id="cat<?php echo $categorie['id']; ?>" role="tabpanel">
+                <div class="tab-pane fade" id="cat<?php echo (int) $categorie['id']; ?>" role="tabpanel">
                     <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4 gallery-container">
-                        <?php foreach ($categorie['images'] as $image): ?>
+                        <?php foreach ($categorie['images'] as $image):
+                            $imgType = $image['type'] ?? 'image';
+                            $safeTitle = strip_tags(html_entity_decode((string) ($image['titre'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                            $safeDesc = strip_tags(html_entity_decode((string) ($image['description'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                        ?>
                             <div class="col">
-                                <a href="<?php echo htmlspecialchars(media_url('galerie', $image['fichier'])); ?>" 
+                                <a href="<?php echo htmlspecialchars(media_url('galerie', $image['fichier']), ENT_QUOTES, 'UTF-8'); ?>" 
                                    class="card-glass d-block p-2 h-100 text-decoration-none gallery-item glightbox" 
-                                   data-gallery="gallery-cat-<?php echo $categorie['id']; ?>"
-                                   data-type="<?php echo $image['type'] === 'video' ? 'video' : 'image'; ?>"
+                                   data-gallery="gallery-cat-<?php echo (int) $categorie['id']; ?>"
+                                   data-type="<?php echo $imgType === 'video' ? 'video' : 'image'; ?>"
                                    data-effect="fade"
-                                   data-title="<?php echo htmlspecialchars($image['titre']); ?>"
-                                   data-description="<?php echo htmlspecialchars($image['description'] ?? ''); ?>">
+                                   data-title="<?php echo htmlspecialchars($safeTitle, ENT_QUOTES, 'UTF-8'); ?>"
+                                   data-description="<?php echo htmlspecialchars($safeDesc, ENT_QUOTES, 'UTF-8'); ?>">
                                     <div style="height: 250px; overflow: hidden; border-radius: 8px; position: relative; background: #0a192f;">
-                                        <?php if ($image['type'] === 'video'): ?>
+                                        <?php if ($imgType === 'video'): ?>
                                             <span class="video-badge"><i class="fas fa-video me-1"></i>Vidéo</span>
-                                            <video src="<?php echo htmlspecialchars(media_url('galerie', $image['fichier'])); ?>#t=0.5" 
+                                            <video src="<?php echo htmlspecialchars(media_url('galerie', $image['fichier']), ENT_QUOTES, 'UTF-8'); ?>#t=0.5" 
                                                    class="w-100 h-100 object-fit-cover preview-video"
-                                                   muted playsinline preload="metadata"></video>
-                                            <div class="position-absolute top-50 start-50 translate-middle text-white pointer-events-none">
+                                                   muted playsinline preload="none"></video>
+                                            <div class="position-absolute top-50 start-50 translate-middle text-white pe-none">
                                                 <i class="fas fa-play-circle fa-4x" style="opacity: 0.9; color: #64ffda; text-shadow: 0 4px 12px rgba(0,0,0,0.6);"></i>
                                             </div>
                                         <?php else: ?>
-                                            <img src="<?php echo htmlspecialchars(media_url('galerie', $image['fichier'])); ?>" 
-                                                 alt="<?php echo htmlspecialchars($image['titre']); ?>"
+                                            <img src="<?php echo htmlspecialchars(media_url('galerie', $image['fichier']), ENT_QUOTES, 'UTF-8'); ?>" 
+                                                 alt="<?php echo e($image['titre']); ?>"
                                                  loading="lazy"
                                                  style="width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s;">
                                         <?php endif; ?>
                                     </div>
                                     <div class="mt-3 text-center">
-                                        <h5 class="text-white mb-1" style="font-size: 1.1rem;"><?php echo htmlspecialchars($image['titre']); ?></h5>
+                                        <h5 class="text-white mb-1" style="font-size: 1.1rem;"><?php echo e($image['titre']); ?></h5>
                                         <small class="text-accent text-mono"><?php echo formaterDate($image['date_ajout']); ?></small>
                                     </div>
                                 </a>

@@ -82,10 +82,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $redir = 'gestion-cartes.php';
-    if (!empty($_POST['return_q']) || !empty($_POST['return_statut'])) {
+    if (!empty($_POST['return_q']) || !empty($_POST['return_statut']) || !empty($_POST['return_profil'])) {
         $redir .= '?' . http_build_query([
             'q'      => $_POST['return_q'] ?? '',
             'statut' => $_POST['return_statut'] ?? '',
+            'profil' => $_POST['return_profil'] ?? '',
         ]);
     }
     rediriger($redir);
@@ -97,11 +98,15 @@ $stats = cslmdb_statistiques_cartes($mysqli);
 // Recherche & filtres
 $q = trim((string) ($_GET['q'] ?? ''));
 $filtre_statut = trim((string) ($_GET['statut'] ?? ''));
+$filtre_profil = strtolower(trim((string) ($_GET['profil'] ?? '')));
+if (!in_array($filtre_profil, ['', 'eleve', 'professeur', 'autre'], true)) {
+    $filtre_profil = '';
+}
 $voir_membre_id = (int) ($_GET['voir'] ?? 0);
 
 $sql = "
     SELECT
-        m.id AS membre_id, m.nom, m.prenom, m.email, m.telephone, m.classe, m.serie, m.photo, m.statut, m.date_candidature,
+        m.id AS membre_id, m.nom, m.prenom, m.profile_type, m.email, m.telephone, m.classe, m.serie, m.profession, m.photo, m.statut, m.date_candidature,
         c.id AS carte_id, c.numero_membre, c.token_verification, c.statut_carte,
         c.annee_academique, c.date_emission, c.date_expiration, c.date_reedition,
         c.nb_reeditions, c.motif_suspension, c.afficher_photo_publique
@@ -113,10 +118,16 @@ $params = [];
 $types = '';
 
 if ($q !== '') {
-    $sql .= " AND (m.nom LIKE ? OR m.prenom LIKE ? OR CONCAT(m.prenom, ' ', m.nom) LIKE ? OR CONCAT(m.nom, ' ', m.prenom) LIKE ? OR c.numero_membre LIKE ?)";
+    $sql .= " AND (m.nom LIKE ? OR m.prenom LIKE ? OR CONCAT(m.prenom, ' ', m.nom) LIKE ? OR CONCAT(m.nom, ' ', m.prenom) LIKE ? OR c.numero_membre LIKE ? OR COALESCE(m.profession, '') LIKE ?)";
     $like = '%' . $q . '%';
-    $params = array_merge($params, [$like, $like, $like, $like, $like]);
-    $types .= 'sssss';
+    $params = array_merge($params, [$like, $like, $like, $like, $like, $like]);
+    $types .= 'ssssss';
+}
+
+if ($filtre_profil !== '') {
+    $sql .= " AND COALESCE(m.profile_type, 'eleve') = ?";
+    $params[] = $filtre_profil;
+    $types .= 's';
 }
 
 $sql .= " ORDER BY c.date_emission DESC, c.id DESC";
@@ -260,13 +271,21 @@ require_once '../includes/header.php';
 <div class="card border-0 shadow-sm mb-4" style="background:rgba(10,25,47,0.85);border:1px solid rgba(56,189,248,0.25) !important;">
     <div class="card-body">
         <form method="get" class="row g-2 align-items-center">
-            <div class="col-md-6">
+            <div class="col-md-5">
                 <div class="input-group">
                     <span class="input-group-text bg-dark text-info border-secondary"><i class="fas fa-search"></i></span>
-                    <input type="text" class="form-control bg-dark text-white border-secondary" name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="Rechercher par nom, prénom ou n° (ex: CSLMDB-2026-0001)">
+                    <input type="text" class="form-control bg-dark text-white border-secondary" name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="Nom, prénom, profession ou n° (CSLMDB-2026-0001)">
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
+                <select class="form-select bg-dark text-white border-secondary" name="profil">
+                    <option value="">Tous les profils</option>
+                    <option value="eleve" <?php echo $filtre_profil === 'eleve' ? 'selected' : ''; ?>>Élèves</option>
+                    <option value="professeur" <?php echo $filtre_profil === 'professeur' ? 'selected' : ''; ?>>Professeurs</option>
+                    <option value="autre" <?php echo $filtre_profil === 'autre' ? 'selected' : ''; ?>>Autres</option>
+                </select>
+            </div>
+            <div class="col-md-2">
                 <select class="form-select bg-dark text-white border-secondary" name="statut">
                     <option value="">Tous les statuts</option>
                     <option value="ACTIF" <?php echo $filtre_statut === 'ACTIF' ? 'selected' : ''; ?>>ACTIF</option>
@@ -279,7 +298,7 @@ require_once '../includes/header.php';
                 <button type="submit" class="btn btn-info text-dark fw-bold flex-grow-1">
                     <i class="fas fa-filter me-1"></i> Filtrer
                 </button>
-                <?php if ($q !== '' || $filtre_statut !== ''): ?>
+                <?php if ($q !== '' || $filtre_statut !== '' || $filtre_profil !== ''): ?>
                     <a href="gestion-cartes.php" class="btn btn-outline-light" title="Réinitialiser">
                         <i class="fas fa-times"></i>
                     </a>
@@ -310,7 +329,7 @@ require_once '../includes/header.php';
                     <tr>
                         <th>Membre</th>
                         <th>N° de membre</th>
-                        <th>Classe / Série</th>
+                        <th>Type &amp; Profil</th>
                         <th>Année</th>
                         <th>Statut</th>
                         <th>Émission / Réédition</th>
@@ -320,6 +339,7 @@ require_once '../includes/header.php';
                 <tbody>
                     <?php foreach ($cartes_filtrees as $c):
                         $eff = $c['_effectif'];
+                        $badge_p = cslmdb_badge_profile_type($c['profile_type'] ?? 'eleve');
                         $thumb = cslmdb_url_photo_membre($c['photo'] ?? null, '../') ?: '../assets/default-avatar.svg';
                         $mid = (int) $c['membre_id'];
                     ?>
@@ -336,7 +356,12 @@ require_once '../includes/header.php';
                         <td>
                             <span class="badge bg-dark text-info font-monospace px-2 py-2"><?php echo htmlspecialchars($c['numero_membre']); ?></span>
                         </td>
-                        <td><?php echo htmlspecialchars(cslmdb_formater_classe($c['classe']) . ' ' . $c['serie']); ?></td>
+                        <td>
+                            <span class="badge bg-<?php echo htmlspecialchars($badge_p['bs_class']); ?> mb-1">
+                                <i class="fas <?php echo htmlspecialchars($badge_p['icon']); ?> me-1"></i><?php echo htmlspecialchars($badge_p['label']); ?>
+                            </span>
+                            <div class="small text-dark fw-semibold"><?php echo htmlspecialchars(cslmdb_resumer_profil_membre($c)); ?></div>
+                        </td>
                         <td><?php echo htmlspecialchars($c['annee_academique']); ?></td>
                         <td>
                             <span class="badge bg-<?php echo htmlspecialchars($eff['bs_class']); ?>">
@@ -347,8 +372,8 @@ require_once '../includes/header.php';
                             <?php endif; ?>
                         </td>
                         <td class="small">
-                            <div>Émise : <?php echo date('d/m/Y', strtotime($c['date_emission'])); ?></div>
-                            <?php if ((int) $c['nb_reeditions'] > 0): ?>
+                            <div>Émise : <?php echo !empty($c['date_emission']) ? date('d/m/Y', strtotime($c['date_emission'])) : '—'; ?></div>
+                            <?php if ((int) $c['nb_reeditions'] > 0 && !empty($c['date_reedition'])): ?>
                                 <div class="text-primary">Rééditée (<?php echo (int) $c['nb_reeditions']; ?>×) : <?php echo date('d/m/Y', strtotime($c['date_reedition'])); ?></div>
                             <?php endif; ?>
                         </td>
@@ -363,14 +388,17 @@ require_once '../includes/header.php';
                                 <button type="button" class="btn btn-outline-primary" onclick="telechargerCartePng(<?php echo $mid; ?>)" title="Télécharger en Image PNG">
                                     <i class="fas fa-image"></i>
                                 </button>
-                                <a href="<?php echo htmlspecialchars(cslmdb_url_verification_carte($c['token_verification'])); ?>" target="_blank" rel="noopener" class="btn btn-outline-secondary" title="Ouvrir la page de vérification QR">
+                                <button type="button" class="btn btn-outline-dark" onclick="imprimerCarte(<?php echo $mid; ?>)" title="Imprimer la carte (Recto/Verso)">
+                                    <i class="fas fa-print"></i>
+                                </button>
+                                <a href="<?php echo htmlspecialchars(cslmdb_url_verification_carte($c['token_verification'])); ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary" title="Ouvrir la page de vérification QR">
                                     <i class="fas fa-qrcode"></i>
                                 </a>
                             </div>
 
                             <div class="btn-group btn-group-sm ms-1" role="group">
                                 <?php if ($eff['code'] === 'ACTIF'): ?>
-                                    <button type="button" class="btn btn-danger" onclick="ouvrirModalSuspension(<?php echo $mid; ?>, '<?php echo htmlspecialchars(addslashes($c['prenom'] . ' ' . $c['nom'])); ?>', '<?php echo htmlspecialchars($c['numero_membre']); ?>')" title="Suspendre la carte">
+                                    <button type="button" class="btn btn-danger" onclick="ouvrirModalSuspension(<?php echo $mid; ?>)" title="Suspendre la carte">
                                         <i class="fas fa-ban"></i>
                                     </button>
                                     <form method="post" class="d-inline" onsubmit="return confirm('Marquer cette carte comme EXPIRÉE ?');">
@@ -379,6 +407,7 @@ require_once '../includes/header.php';
                                         <input type="hidden" name="membre_id" value="<?php echo $mid; ?>">
                                         <input type="hidden" name="return_q" value="<?php echo htmlspecialchars($q); ?>">
                                         <input type="hidden" name="return_statut" value="<?php echo htmlspecialchars($filtre_statut); ?>">
+                                        <input type="hidden" name="return_profil" value="<?php echo htmlspecialchars($filtre_profil); ?>">
                                         <button type="submit" class="btn btn-secondary" title="Marquer expirée">
                                             <i class="fas fa-hourglass-end"></i>
                                         </button>
@@ -390,6 +419,7 @@ require_once '../includes/header.php';
                                         <input type="hidden" name="membre_id" value="<?php echo $mid; ?>">
                                         <input type="hidden" name="return_q" value="<?php echo htmlspecialchars($q); ?>">
                                         <input type="hidden" name="return_statut" value="<?php echo htmlspecialchars($filtre_statut); ?>">
+                                        <input type="hidden" name="return_profil" value="<?php echo htmlspecialchars($filtre_profil); ?>">
                                         <button type="submit" class="btn btn-success" title="Réactiver la carte">
                                             <i class="fas fa-check-circle"></i>
                                         </button>
@@ -402,6 +432,7 @@ require_once '../includes/header.php';
                                     <input type="hidden" name="membre_id" value="<?php echo $mid; ?>">
                                     <input type="hidden" name="return_q" value="<?php echo htmlspecialchars($q); ?>">
                                     <input type="hidden" name="return_statut" value="<?php echo htmlspecialchars($filtre_statut); ?>">
+                                    <input type="hidden" name="return_profil" value="<?php echo htmlspecialchars($filtre_profil); ?>">
                                     <button type="submit" class="btn btn-warning text-dark" title="Rééditer la carte sans changer le numéro">
                                         <i class="fas fa-redo"></i>
                                     </button>
@@ -448,6 +479,7 @@ require_once '../includes/header.php';
                     <input type="hidden" name="membre_id" id="suspend-membre-id" value="">
                     <input type="hidden" name="return_q" value="<?php echo htmlspecialchars($q); ?>">
                     <input type="hidden" name="return_statut" value="<?php echo htmlspecialchars($filtre_statut); ?>">
+                    <input type="hidden" name="return_profil" value="<?php echo htmlspecialchars($filtre_profil); ?>">
                     <p class="mb-3">
                         Vous êtes sur le point de suspendre la carte <strong id="suspend-numero" class="font-monospace"></strong> appartenant à <strong id="suspend-nom"></strong>.
                         Elle sera immédiatement déclarée <strong>NON VALIDE</strong> lors de tout scan du QR code.
@@ -467,16 +499,24 @@ require_once '../includes/header.php';
 </div>
 
 <script src="../js/qrcode-gen.js"></script>
-<script src="../js/carte-membre.js"></script>
+<script src="../js/carte-membre.js?v=20261206"></script>
 <script>
-const CSLMDB_CARDS_DATA = <?php echo json_encode($payloads_js, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
+const CSLMDB_CARDS_DATA = <?php echo json_encode($payloads_js, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 
 function ouvrirApercuCarte(membreId) {
     const data = CSLMDB_CARDS_DATA[membreId];
     if (!data) return;
     const titleEl = document.getElementById('modalApercuCarteTitre');
     if (titleEl) {
-        titleEl.innerHTML = '<i class="fas fa-id-card text-info me-2"></i>' + data.prenom + ' ' + data.nom + ' — <span class="font-monospace text-info">' + data.numeroMembre + '</span>';
+        titleEl.textContent = '';
+        const icon = document.createElement('i');
+        icon.className = 'fas fa-id-card text-info me-2';
+        titleEl.appendChild(icon);
+        titleEl.appendChild(document.createTextNode((data.prenom || '') + ' ' + (data.nom || '') + ' — '));
+        const badge = document.createElement('span');
+        badge.className = 'font-monospace text-info';
+        badge.textContent = data.numeroMembre || '';
+        titleEl.appendChild(badge);
     }
     window.CSLMDBCard.mount('#admin-card-preview-mount', data, { showDownloadButtons: true, showVerifyLink: true });
     const modal = new bootstrap.Modal(document.getElementById('modalApercuCarte'));
@@ -493,10 +533,16 @@ function telechargerCartePng(membreId) {
     if (data && window.CSLMDBCard) window.CSLMDBCard.downloadPNG(data);
 }
 
-function ouvrirModalSuspension(membreId, nom, numero) {
+function imprimerCarte(membreId) {
+    const data = CSLMDB_CARDS_DATA[membreId];
+    if (data && window.CSLMDBCard) window.CSLMDBCard.printCard(data);
+}
+
+function ouvrirModalSuspension(membreId) {
+    const data = CSLMDB_CARDS_DATA[membreId] || {};
     document.getElementById('suspend-membre-id').value = membreId;
-    document.getElementById('suspend-nom').textContent = nom;
-    document.getElementById('suspend-numero').textContent = numero;
+    document.getElementById('suspend-nom').textContent = ((data.prenom || '') + ' ' + (data.nom || '')).trim();
+    document.getElementById('suspend-numero').textContent = data.numeroMembre || '';
     document.getElementById('motif-suspension').value = '';
     const modal = new bootstrap.Modal(document.getElementById('modalSuspendreCarte'));
     modal.show();

@@ -1,10 +1,10 @@
 <?php
 /**
- * Stockage des fichiers envoyés (images / vidéos).
+ * Stockage sécurisé des fichiers envoyés (images / vidéos).
  *
- * - Sur Railway / serveur classique : fichiers enregistrés dans le dossier uploads/ (comportement d'origine).
- * - Sur Vercel : le disque est en lecture seule, les fichiers sont envoyés vers Vercel Blob
- *   (variable d'environnement BLOB_READ_WRITE_TOKEN) et la base stocke l'URL complète.
+ * - Sur serveur classique : fichiers enregistrés dans uploads/ (permissions 0755).
+ * - Sur Vercel : disque en lecture seule -> envoi vers Vercel Blob (BLOB_READ_WRITE_TOKEN).
+ * - Validation MIME stricte (anti-XSS stocké sur Blob).
  */
 
 if (!function_exists('blob_actif')) {
@@ -31,27 +31,58 @@ if (!function_exists('blob_actif')) {
 
     /**
      * Retourne l'URL publique d'un fichier, qu'il soit local (nom de fichier) ou sur Blob (URL complète).
-     *
-     * @param string $dossier  'galerie' ou 'informations'
-     * @param string $fichier  nom du fichier ou URL complète
-     * @param string $prefixe  préfixe relatif (ex. '../' depuis le dossier admin)
      */
     function media_url($dossier, $fichier, $prefixe = '') {
         if (preg_match('#^https?://#i', (string) $fichier)) {
             return $fichier;
         }
-        return $prefixe . 'uploads/' . $dossier . '/' . $fichier;
+        return $prefixe . 'uploads/' . $dossier . '/' . ltrim((string) $fichier, '/');
     }
 
-    /** Indique si un média existe (les URLs Blob sont considérées comme existantes). */
+    /**
+     * Indique si un média existe.
+     * Sur Vercel, les fichiers statiques dans uploads/ sont servis directement par le CDN Edge
+     * même s'ils ne sont pas copiés dans le bundle de la fonction PHP.
+     */
     function media_existe($dossier, $fichier, $racine) {
         if (empty($fichier)) {
             return false;
         }
-        if (preg_match('#^https?://#i', $fichier)) {
+        if (preg_match('#^https?://#i', (string) $fichier)) {
             return true;
         }
-        return file_exists(rtrim($racine, '/') . '/uploads/' . $dossier . '/' . $fichier);
+        if (getenv('VERCEL') || getenv('VERCEL_ENV')) {
+            return true;
+        }
+        return file_exists(rtrim((string) $racine, '/') . '/uploads/' . $dossier . '/' . ltrim((string) $fichier, '/'));
+    }
+
+    /**
+     * Détecte et vérifie le type MIME réel d'un fichier téléversé.
+     */
+    function detecter_mime_securise($fichier_local, $mimes_autorises = null) {
+        if ($mimes_autorises === null) {
+            $mimes_autorises = [
+                'image/jpeg',
+                'image/png',
+                'image/gif',
+                'image/webp',
+                'video/mp4',
+                'video/webm',
+            ];
+        }
+        $mime = '';
+        if (class_exists('finfo')) {
+            $fi = new finfo(FILEINFO_MIME_TYPE);
+            $mime = (string) $fi->file($fichier_local);
+        } elseif (function_exists('mime_content_type')) {
+            $mime = (string) mime_content_type($fichier_local);
+        }
+        $mime = strtolower(trim($mime));
+        if (!in_array($mime, $mimes_autorises, true)) {
+            return null;
+        }
+        return $mime;
     }
 
     /** Envoie un contenu vers Vercel Blob et retourne l'URL publique (ou null en cas d'échec). */
@@ -113,19 +144,29 @@ if (!function_exists('blob_actif')) {
     }
 
     /**
-     * Remplace move_uploaded_file() : enregistre le fichier envoyé localement ou sur Vercel Blob.
-     * Sur Blob, $nom est remplacé par l'URL complète (c'est cette valeur qui doit aller en base).
+     * Remplace move_uploaded_file() : vérifie le MIME réel, puis enregistre localement ou sur Vercel Blob.
+     * Sur Blob, $nom est remplacé par l'URL complète.
      */
-    function stocker_upload($tmp, $destination, &$nom) {
-        if (!blob_actif()) {
-            return move_uploaded_file($tmp, $destination);
-        }
+    function stocker_upload($tmp, $destination, &$nom, $mimes_autorises = null) {
         if (!is_uploaded_file($tmp)) {
             return false;
         }
+        $mime = detecter_mime_securise($tmp, $mimes_autorises);
+        if ($mime === null) {
+            error_log('CSLMDB upload rejected: invalid MIME type for ' . basename((string) $nom));
+            return false;
+        }
+
+        if (!blob_actif()) {
+            $dir = dirname($destination);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+            return move_uploaded_file($tmp, $destination);
+        }
+
         $dossier = basename(dirname($destination));
-        $type = function_exists('mime_content_type') ? (mime_content_type($tmp) ?: 'application/octet-stream') : 'application/octet-stream';
-        $url = blob_envoyer($dossier . '/' . $nom, $tmp, $type);
+        $url = blob_envoyer($dossier . '/' . $nom, $tmp, $mime);
         if ($url) {
             $nom = $url;
             return true;
@@ -135,9 +176,12 @@ if (!function_exists('blob_actif')) {
 
     /** Remplace unlink() pour un média : supprime le fichier local ou sur Blob. */
     function supprimer_media($chemin_local, $fichier) {
+        if (empty($fichier)) {
+            return;
+        }
         if (preg_match('#^https?://#i', (string) $fichier)) {
             blob_supprimer($fichier);
-        } elseif (file_exists($chemin_local)) {
+        } elseif (!empty($chemin_local) && file_exists($chemin_local)) {
             @unlink($chemin_local);
         }
     }
@@ -154,7 +198,7 @@ if (!function_exists('blob_actif')) {
         $payload = base64_encode(json_encode([
             'pathname' => $chemin_blob,
             'maximumSizeInBytes' => $taille_max,
-            'allowedContentTypes' => ['image/*', 'video/mp4', 'video/webm'],
+            'allowedContentTypes' => ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm'],
             'addRandomSuffix' => false,
             'validUntil' => (int) round(microtime(true) * 1000) + 15 * 60 * 1000,
         ]));

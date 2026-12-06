@@ -31,6 +31,32 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
                 $mysqli->query("ALTER TABLE membres ADD COLUMN photo VARCHAR(500) DEFAULT NULL AFTER serie");
             }
 
+            // 1b. Vérifier les colonnes de profil (`profile_type`, `profession`) et la nullabilité de `classe`/`serie`
+            $resProfType = $mysqli->query("SHOW COLUMNS FROM membres LIKE 'profile_type'");
+            if ($resProfType && $resProfType->num_rows === 0) {
+                $mysqli->query("ALTER TABLE membres ADD COLUMN profile_type ENUM('eleve', 'professeur', 'autre') NOT NULL DEFAULT 'eleve' AFTER prenom");
+                try {
+                    $mysqli->query("ALTER TABLE membres ADD INDEX idx_membres_profile_type (profile_type)");
+                } catch (Throwable $idxErr) {
+                    // Index déjà existant ou non supporté
+                }
+            }
+
+            $resProfession = $mysqli->query("SHOW COLUMNS FROM membres LIKE 'profession'");
+            if ($resProfession && $resProfession->num_rows === 0) {
+                $mysqli->query("ALTER TABLE membres ADD COLUMN profession VARCHAR(120) DEFAULT NULL AFTER serie");
+            }
+
+            foreach (['classe', 'serie'] as $colNullable) {
+                $resNullable = $mysqli->query("SHOW COLUMNS FROM membres LIKE '" . $colNullable . "'");
+                if ($resNullable && ($colInfo = $resNullable->fetch_assoc())) {
+                    $colType = (string) ($colInfo['Type'] ?? '');
+                    if (($colInfo['Null'] ?? '') !== 'YES' && preg_match('/^(enum\([^)]+\)|varchar\(\d+\))$/i', $colType)) {
+                        $mysqli->query("ALTER TABLE membres MODIFY COLUMN " . $colNullable . " " . $colType . " DEFAULT NULL");
+                    }
+                }
+            }
+
             // 2. Table de compteurs atomiques par année
             $mysqli->query("
                 CREATE TABLE IF NOT EXISTS compteurs_cartes (
@@ -103,6 +129,9 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
      * Normalise l'affichage de la classe (gère les anciennes valeurs ENUM sans accent dans sauvegarde.sql).
      */
     function cslmdb_formater_classe($classe) {
+        if ($classe === null || $classe === '') {
+            return '';
+        }
         $map = [
             'Premiere'  => 'Première',
             'Terminal'  => 'Terminale',
@@ -112,45 +141,113 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
     }
 
     /**
+     * Normalise le type de profil d'un membre ('eleve', 'professeur', 'autre').
+     * Les anciens membres sans profil renseigné sont considérés comme 'eleve'.
+     */
+    function cslmdb_normaliser_profile_type($type) {
+        $clean = strtolower(trim((string) ($type ?? '')));
+        if (in_array($clean, ['eleve', 'professeur', 'autre'], true)) {
+            return $clean;
+        }
+        return 'eleve';
+    }
+
+    /**
+     * Libellé français d'un type de profil.
+     */
+    function cslmdb_label_profile_type($type) {
+        switch (cslmdb_normaliser_profile_type($type)) {
+            case 'professeur':
+                return 'Professeur';
+            case 'autre':
+                return 'Autre';
+            default:
+                return 'Élève';
+        }
+    }
+
+    /**
+     * Métadonnées d'affichage (badge Bootstrap + icône) pour un type de profil.
+     */
+    function cslmdb_badge_profile_type($type) {
+        switch (cslmdb_normaliser_profile_type($type)) {
+            case 'professeur':
+                return ['label' => 'Professeur', 'bs_class' => 'warning text-dark', 'icon' => 'fa-chalkboard-teacher'];
+            case 'autre':
+                return ['label' => 'Autre', 'bs_class' => 'info text-dark', 'icon' => 'fa-user-tie'];
+            default:
+                return ['label' => 'Élève', 'bs_class' => 'primary', 'icon' => 'fa-user-graduate'];
+        }
+    }
+
+    /**
+     * Retourne un résumé lisible du profil (Classe/Série pour élève, Profession/Fonction pour les autres).
+     */
+    function cslmdb_resumer_profil_membre($row) {
+        $type = cslmdb_normaliser_profile_type($row['profile_type'] ?? 'eleve');
+        $profession = trim((string) ($row['profession'] ?? ''));
+
+        if ($type === 'professeur') {
+            return $profession !== '' ? ('PROFESSEUR — ' . $profession) : 'PROFESSEUR';
+        }
+        if ($type === 'autre') {
+            return $profession !== '' ? $profession : 'Membre';
+        }
+
+        $classe = cslmdb_formater_classe($row['classe'] ?? '');
+        $serie = trim((string) ($row['serie'] ?? ''));
+        if ($classe !== '' && $serie !== '') {
+            return $classe . ' (' . $serie . ')';
+        }
+        return $classe !== '' ? $classe : ($serie !== '' ? $serie : '—');
+    }
+
+    /**
      * Retourne le jeton CSRF de la session courante.
      */
-    function cslmdb_csrf_token() {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
+    if (!function_exists('cslmdb_csrf_token')) {
+        function cslmdb_csrf_token() {
+            if (session_status() === PHP_SESSION_NONE) {
+                session_start();
+            }
+            if (empty($_SESSION['cslmdb_csrf_token'])) {
+                $_SESSION['cslmdb_csrf_token'] = bin2hex(random_bytes(32));
+            }
+            return $_SESSION['cslmdb_csrf_token'];
         }
-        if (empty($_SESSION['cslmdb_csrf_token'])) {
-            $_SESSION['cslmdb_csrf_token'] = bin2hex(random_bytes(32));
-        }
-        return $_SESSION['cslmdb_csrf_token'];
     }
 
     /**
      * Vérifie un jeton CSRF soumis.
      */
-    function cslmdb_verifier_csrf($token) {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
+    if (!function_exists('cslmdb_verifier_csrf')) {
+        function cslmdb_verifier_csrf($token) {
+            if (session_status() === PHP_SESSION_NONE) {
+                session_start();
+            }
+            if (empty($_SESSION['cslmdb_csrf_token']) || !is_string($token)) {
+                return false;
+            }
+            return hash_equals($_SESSION['cslmdb_csrf_token'], $token);
         }
-        if (empty($_SESSION['cslmdb_csrf_token']) || !is_string($token)) {
-            return false;
-        }
-        return hash_equals($_SESSION['cslmdb_csrf_token'], $token);
     }
 
     /**
      * Retourne l'URL de base publique du site (sans slash final).
      */
-    function cslmdb_base_url() {
-        $env = getenv('CSLMDB_BASE_URL');
-        if ($env && preg_match('#^https?://#i', trim($env))) {
-            return rtrim(trim($env), '/');
+    if (!function_exists('cslmdb_base_url')) {
+        function cslmdb_base_url() {
+            $env = getenv('CSLMDB_BASE_URL');
+            if ($env && preg_match('#^https?://#i', trim($env))) {
+                return rtrim(trim($env), '/');
+            }
+            $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
+                || (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443);
+            $scheme = $https ? 'https' : 'http';
+            $host = $_SERVER['HTTP_HOST'] ?? 'cslmdb.vercel.app';
+            return $scheme . '://' . $host;
         }
-        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
-            || (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443);
-        $scheme = $https ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'] ?? 'cslmdb.up.railway.app';
-        return $scheme . '://' . $host;
     }
 
     /**
@@ -162,7 +259,7 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
     }
 
     /**
-     * Enregistre une photo de membre uploadée (JPG, PNG, WEBP, <= 5 Mo)
+     * Enregistre une photo de membre uploadée (JPG, PNG, WEBP, <= 4 Mo)
      * dans uploads/membres/ ou sur Vercel Blob via stockage.php.
      *
      * @return array ['ok' => bool, 'fichier' => ?string, 'erreur' => ?string]
@@ -176,9 +273,9 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
             return ['ok' => false, 'fichier' => null, 'erreur' => "Erreur lors du téléversement de la photo (code " . (int) $file['error'] . ")."];
         }
 
-        $taille_max = 5 * 1024 * 1024; // 5 Mo
+        $taille_max = 4 * 1024 * 1024; // 4 Mo (compatible avec la limite Vercel de 4,5 Mo)
         if ((int) $file['size'] > $taille_max) {
-            return ['ok' => false, 'fichier' => null, 'erreur' => "La photo ne doit pas dépasser 5 Mo."];
+            return ['ok' => false, 'fichier' => null, 'erreur' => "La photo ne doit pas dépasser 4 Mo."];
         }
 
         $tmp = $file['tmp_name'];
@@ -322,8 +419,8 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
 
         $mysqli->begin_transaction();
         try {
-            // 1. Verrouiller la ligne du membre et vérifier les informations obligatoires
-            $stmtM = $mysqli->prepare("SELECT id, nom, prenom, email, telephone, classe, serie, photo, statut, date_candidature FROM membres WHERE id = ? FOR UPDATE");
+            // 1. Verrouiller la ligne du membre et vérifier les informations obligatoires selon le profil
+            $stmtM = $mysqli->prepare("SELECT id, nom, prenom, profile_type, email, telephone, classe, serie, profession, photo, statut, date_candidature FROM membres WHERE id = ? FOR UPDATE");
             $stmtM->bind_param("i", $membre_id);
             $stmtM->execute();
             $membre = $stmtM->get_result()->fetch_assoc();
@@ -334,9 +431,21 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
                 return ['ok' => false, 'created' => false, 'carte' => null, 'membre' => null, 'erreur' => "Membre introuvable."];
             }
 
-            if (trim((string) $membre['nom']) === '' || trim((string) $membre['prenom']) === '' || trim((string) $membre['classe']) === '' || trim((string) $membre['serie']) === '') {
+            $profile_type = cslmdb_normaliser_profile_type($membre['profile_type'] ?? 'eleve');
+            if (trim((string) $membre['nom']) === '' || trim((string) $membre['prenom']) === '') {
                 $mysqli->rollback();
-                return ['ok' => false, 'created' => false, 'carte' => null, 'membre' => $membre, 'erreur' => "Informations obligatoires incomplètes (nom, prénom, classe ou série manquants)."];
+                return ['ok' => false, 'created' => false, 'carte' => null, 'membre' => $membre, 'erreur' => "Informations obligatoires incomplètes (nom ou prénom manquant)."];
+            }
+            if ($profile_type === 'eleve') {
+                if (trim((string) ($membre['classe'] ?? '')) === '' || trim((string) ($membre['serie'] ?? '')) === '') {
+                    $mysqli->rollback();
+                    return ['ok' => false, 'created' => false, 'carte' => null, 'membre' => $membre, 'erreur' => "Informations obligatoires incomplètes (classe ou série manquante pour cet élève)."];
+                }
+            } else {
+                if (trim((string) ($membre['profession'] ?? '')) === '') {
+                    $mysqli->rollback();
+                    return ['ok' => false, 'created' => false, 'carte' => null, 'membre' => $membre, 'erreur' => "Informations obligatoires incomplètes (profession ou fonction manquante)."];
+                }
             }
 
             // 2. Mettre à jour le statut d'inscription du membre si demandé
@@ -599,7 +708,7 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
         $membre_id = (int) $membre_id;
         $stmt = $mysqli->prepare("
             SELECT
-                m.id AS membre_id, m.nom, m.prenom, m.email, m.telephone, m.classe, m.serie, m.photo, m.statut, m.date_candidature,
+                m.id AS membre_id, m.nom, m.prenom, m.profile_type, m.email, m.telephone, m.classe, m.serie, m.profession, m.photo, m.statut, m.date_candidature,
                 c.id AS carte_id, c.numero_membre, c.token_verification, c.statut_carte,
                 c.annee_academique, c.date_emission, c.date_expiration, c.date_reedition,
                 c.nb_reeditions, c.motif_suspension, c.afficher_photo_publique
@@ -628,7 +737,7 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
 
         $stmt = $mysqli->prepare("
             SELECT
-                m.nom, m.prenom, m.classe, m.serie, m.photo, m.statut,
+                m.nom, m.prenom, m.profile_type, m.classe, m.serie, m.profession, m.photo, m.statut,
                 c.numero_membre, c.token_verification, c.statut_carte,
                 c.annee_academique, c.date_emission, c.date_expiration,
                 c.date_reedition, c.motif_suspension, c.afficher_photo_publique
@@ -649,12 +758,16 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
         $effectif = cslmdb_calculer_statut_effectif($row);
         $photo_autorisee = ((int) ($row['afficher_photo_publique'] ?? 1)) === 1;
         $photo_url = $photo_autorisee ? cslmdb_url_photo_membre($row['photo'] ?? null, '') : null;
+        $profile_type = cslmdb_normaliser_profile_type($row['profile_type'] ?? 'eleve');
 
         return [
             'prenom'           => $row['prenom'],
             'nom'              => $row['nom'],
-            'classe'           => cslmdb_formater_classe($row['classe']),
-            'serie'            => $row['serie'],
+            'profile_type'     => $profile_type,
+            'profile_label'    => cslmdb_label_profile_type($profile_type),
+            'classe'           => cslmdb_formater_classe($row['classe'] ?? ''),
+            'serie'            => (string) ($row['serie'] ?? ''),
+            'profession'       => (string) ($row['profession'] ?? ''),
             'numero_membre'    => $row['numero_membre'],
             'annee_academique' => $row['annee_academique'],
             'date_emission'    => $row['date_emission'],
@@ -677,6 +790,7 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
     function cslmdb_preparer_payload_carte($row, $prefixe = '') {
         $effectif = cslmdb_calculer_statut_effectif($row);
         $photo_url = cslmdb_url_photo_membre($row['photo'] ?? null, $prefixe);
+        $profile_type = cslmdb_normaliser_profile_type($row['profile_type'] ?? 'eleve');
 
         // Si la photo est stockée sur un domaine externe (ex. Vercel Blob), passer par le proxy same-origin
         // afin que le rendu Canvas / PDF ne soit jamais bloqué par CORS.
@@ -689,9 +803,12 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
             'membreId'         => (int) ($row['membre_id'] ?? $row['id'] ?? 0),
             'prenom'           => (string) ($row['prenom'] ?? ''),
             'nom'              => (string) ($row['nom'] ?? ''),
+            'profileType'      => $profile_type,
+            'profileLabel'     => cslmdb_label_profile_type($profile_type),
             'email'            => !empty($row['email']) ? (string) $row['email'] : 'Non renseigné',
             'classe'           => cslmdb_formater_classe($row['classe'] ?? ''),
             'serie'            => (string) ($row['serie'] ?? ''),
+            'profession'       => (string) ($row['profession'] ?? ''),
             'numeroMembre'     => (string) ($row['numero_membre'] ?? ''),
             'statutCode'       => $effectif['code'],
             'statutLabel'      => $effectif['label'],
@@ -707,6 +824,33 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
             'verificationUrl'  => !empty($row['token_verification']) ? cslmdb_url_verification_carte($row['token_verification']) : '',
             'token'            => (string) ($row['token_verification'] ?? ''),
         ];
+    }
+
+    /**
+     * Retourne les statistiques des membres par type de profil pour l'administration.
+     */
+    function cslmdb_statistiques_profils($mysqli) {
+        cslmdb_assurer_schema_cartes($mysqli);
+        $stats = [
+            'total'      => 0,
+            'eleve'      => 0,
+            'professeur' => 0,
+            'autre'      => 0,
+        ];
+        try {
+            $res = $mysqli->query("SELECT COALESCE(profile_type, 'eleve') AS pt, COUNT(*) AS cnt FROM membres GROUP BY pt");
+            if ($res) {
+                while ($r = $res->fetch_assoc()) {
+                    $pt = cslmdb_normaliser_profile_type($r['pt'] ?? 'eleve');
+                    $cnt = (int) ($r['cnt'] ?? 0);
+                    $stats[$pt] += $cnt;
+                    $stats['total'] += $cnt;
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('CSLMDB stats profils error: ' . $e->getMessage());
+        }
+        return $stats;
     }
 
     /**

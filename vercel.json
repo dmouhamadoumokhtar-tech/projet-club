@@ -30,8 +30,11 @@
       "dest": "/logo.jpg"
     },
     {
-      "src": "^/(.*\\.html)$",
-      "dest": "/$1"
+      "src": "^/(.+)\\.html$",
+      "status": 301,
+      "headers": {
+        "Location": "/$1.php"
+      }
     },
     {
       "src": "^/(.*)$",

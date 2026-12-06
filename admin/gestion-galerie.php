@@ -14,213 +14,222 @@ require_once '../includes/fonctions.php';
 session_start();
 
 // Vérifier si l'utilisateur est connecté et est un administrateur
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin' || !isset($_SESSION['admin_id'])) {
+if (!estAdmin()) {
     $_SESSION['message'] = "Vous devez être connecté en tant qu'administrateur pour accéder à cette page.";
     $_SESSION['type_message'] = "error";
     rediriger('connexion.php');
 }
 
-// Traitement des actions
-if (isset($_GET['action']) && isset($_GET['id'])) {
-    $id = intval($_GET['id']);
-    
-    // Action: Supprimer une image
-    if ($_GET['action'] === 'supprimer') {
+// Traitement POST sécurisé de la suppression d'une image/vidéo
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'supprimer') {
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $_SESSION['message'] = "Jeton de sécurité expiré. Veuillez réessayer.";
+        $_SESSION['type_message'] = "error";
+        rediriger('gestion-galerie.php');
+    }
+
+    $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
+    if ($id > 0) {
         try {
-            // Récupérer le nom du fichier avant de supprimer l'entrée
             $stmt = $mysqli->prepare("SELECT fichier FROM galerie WHERE id = ?");
             $stmt->bind_param("i", $id);
             $stmt->execute();
-            $result = $stmt->get_result();
-            $image = $result->fetch_assoc();
-            
+            $image = $stmt->get_result()->fetch_assoc();
+
             if ($image) {
-                // Supprimer le fichier physique
-                $chemin_fichier = "../uploads/galerie/" . $image['fichier'];
-                supprimer_media($chemin_fichier, $image['fichier']);
-                
-                // Supprimer l'entrée de la base de données
                 $stmt = $mysqli->prepare("DELETE FROM galerie WHERE id = ?");
                 $stmt->bind_param("i", $id);
                 $stmt->execute();
-                
-                // Message de succès
-                $_SESSION['message'] = "L'image a été supprimée avec succès.";
+
+                supprimer_media("../uploads/galerie/" . basename($image['fichier']), $image['fichier']);
+                $_SESSION['message'] = "Le média a été supprimé avec succès.";
                 $_SESSION['type_message'] = "success";
             }
-        } catch (Exception $e) {
-            // Message d'erreur
-            $_SESSION['message'] = "Une erreur est survenue lors de la suppression de l'image.";
+        } catch (Throwable $e) {
+            error_log('CSLMDB delete galerie error: ' . $e->getMessage());
+            $_SESSION['message'] = "Une erreur est survenue lors de la suppression du média.";
             $_SESSION['type_message'] = "error";
         }
     }
-    
-    // Rediriger pour éviter les soumissions multiples
     rediriger('gestion-galerie.php');
 }
 
-// Traitement de l'ajout d'une nouvelle image
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'ajouter') {
+// Traitement de l'ajout de nouveaux médias
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ajouter') {
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $_SESSION['message'] = "Jeton de sécurité expiré. Veuillez réessayer.";
+        $_SESSION['type_message'] = "error";
+        rediriger('gestion-galerie.php');
+    }
+
     try {
-        $titre = $_POST['titre'];
-        $description = $_POST['description'];
-        $categorie_id = intval($_POST['categorie_id']);
+        $titre = nettoyer($_POST['titre'] ?? '');
+        $description = trim((string) ($_POST['description'] ?? ''));
+        $categorie_id = (int) ($_POST['categorie_id'] ?? 0);
         $upload_dir = "../uploads/galerie/";
 
-        // Vérifier et créer le dossier d'upload si nécessaire
-        if (!file_exists($upload_dir)) {
-            mkdir($upload_dir, 0777, true);
+        if ($titre === '' || $categorie_id <= 0) {
+            throw new Exception("Le titre et la catégorie sont obligatoires.");
+        }
+
+        // Vérifier que la catégorie existe réellement
+        $chkCat = $mysqli->prepare("SELECT id FROM categories_galerie WHERE id = ? LIMIT 1");
+        $chkCat->bind_param("i", $categorie_id);
+        $chkCat->execute();
+        if ($chkCat->get_result()->num_rows === 0) {
+            throw new Exception("Catégorie sélectionnée introuvable.");
         }
 
         $fichiers_uploades = 0;
         $erreurs_upload = [];
 
-        // Vérifier si des fichiers ont été uploadés
         if (isset($_FILES['images']) && !empty($_FILES['images']['name'][0])) {
             $nombre_fichiers = count($_FILES['images']['name']);
+            $types_images = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+            $types_videos = ['mp4', 'webm'];
+            $types_autorises = array_merge($types_images, $types_videos);
+            $mimes_images = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+            $mimes_videos = ['video/mp4', 'video/webm'];
 
             for ($i = 0; $i < $nombre_fichiers; $i++) {
-                // Vérifier l'erreur pour chaque fichier
+                $nom_safe = e(basename((string) ($_FILES['images']['name'][$i] ?? 'fichier')));
                 if ($_FILES['images']['error'][$i] === UPLOAD_ERR_OK) {
-                    $nom_fichier_original = $_FILES['images']['name'][$i];
                     $tmp_name = $_FILES['images']['tmp_name'][$i];
-                    
-                    // Générer un nom de fichier unique
-                    $extension = strtolower(pathinfo($nom_fichier_original, PATHINFO_EXTENSION));
-                    $nouveau_nom = uniqid() . '.' . $extension;
-                    $chemin_fichier = $upload_dir . $nouveau_nom;
-                    
-                    // Vérifier le type de fichier
-                    $types_images = ['jpg', 'jpeg', 'png', 'gif'];
-                    $types_videos = ['mp4', 'webm'];
-                    $types_autorises = array_merge($types_images, $types_videos);
-                    
-                    if (!in_array($extension, $types_autorises)) {
-                        $erreurs_upload[] = "Le fichier '$nom_fichier_original': type non autorisé. (Images: JPG, PNG, GIF | Vidéos: MP4, WEBM)";
-                        continue; // Passer au fichier suivant
+                    $size = (int) ($_FILES['images']['size'][$i] ?? 0);
+                    $extension = strtolower(pathinfo((string) $_FILES['images']['name'][$i], PATHINFO_EXTENSION));
+
+                    if ($size > 4 * 1024 * 1024) {
+                        $erreurs_upload[] = "Le fichier '$nom_safe' dépasse la limite de 4 Mo par envoi.";
+                        continue;
                     }
-                    
-                    // Déterminer le type (image ou video)
-                    $type = in_array($extension, $types_videos) ? 'video' : 'image';
-                    
-                    // Stocker le fichier (en local ou sur Vercel Blob)
+                    if (!in_array($extension, $types_autorises, true)) {
+                        $erreurs_upload[] = "Le fichier '$nom_safe' : format non autorisé (JPG, PNG, GIF, WEBP, MP4, WEBM).";
+                        continue;
+                    }
+
+                    $type = in_array($extension, $types_videos, true) ? 'video' : 'image';
+                    $mimes_attendus = ($type === 'video') ? $mimes_videos : $mimes_images;
+                    $nouveau_nom = preg_replace('/[^a-zA-Z0-9._-]/', '', uniqid('gal_', true) . '.' . $extension);
+                    $chemin_fichier = $upload_dir . $nouveau_nom;
+
                     $fichier_bdd = $nouveau_nom;
-                    if (stocker_upload($tmp_name, $chemin_fichier, $fichier_bdd)) {
-                        // Insérer dans la base de données (fichier_bdd contient le nom ou l'URL Blob)
-                        $stmt = $mysqli->prepare("INSERT INTO galerie (titre, description, categorie_id, fichier, type, date_ajout) VALUES (?, ?, ?, ?, ?, NOW())");
-                        $stmt->bind_param("ssiss", $titre, $description, $categorie_id, $fichier_bdd, $type);
-                        if ($stmt->execute()) {
+                    if (stocker_upload($tmp_name, $chemin_fichier, $fichier_bdd, $mimes_attendus)) {
+                        try {
+                            $stmt = $mysqli->prepare("INSERT INTO galerie (titre, description, categorie_id, fichier, type, date_ajout) VALUES (?, ?, ?, ?, ?, NOW())");
+                            $stmt->bind_param("ssiss", $titre, $description, $categorie_id, $fichier_bdd, $type);
+                            $stmt->execute();
                             $fichiers_uploades++;
-                        } else {
-                            $erreurs_upload[] = "Le fichier '$nom_fichier_original': erreur lors de l'enregistrement dans la base de données.";
+                        } catch (Throwable $dbErr) {
                             supprimer_media($chemin_fichier, $fichier_bdd);
+                            $erreurs_upload[] = "Le fichier '$nom_safe' : erreur lors de l'enregistrement en base.";
                         }
                     } else {
-                        $erreurs_upload[] = "Le fichier '$nom_fichier_original': erreur lors de l'upload.";
+                        $erreurs_upload[] = "Le fichier '$nom_safe' : type MIME invalide ou erreur d'upload.";
                     }
                 } else {
-                    // Gérer les erreurs d'upload spécifiques si nécessaire
-                    $erreurs_upload[] = "Erreur avec le fichier '" . $_FILES['images']['name'][$i] . "': code " . $_FILES['images']['error'][$i];
+                    $erreurs_upload[] = "Erreur avec le fichier '$nom_safe' (code " . (int) $_FILES['images']['error'][$i] . ").";
                 }
             }
 
-            // Construire le message de retour
             if ($fichiers_uploades > 0 && empty($erreurs_upload)) {
-                $_SESSION['message'] = "$fichiers_uploades image(s) ajoutée(s) avec succès.";
+                $_SESSION['message'] = "$fichiers_uploades média(s) ajouté(s) avec succès.";
                 $_SESSION['type_message'] = "success";
-            } elseif ($fichiers_uploades > 0 && !empty($erreurs_upload)) {
-                $_SESSION['message'] = "$fichiers_uploades image(s) ajoutée(s) avec succès. Erreurs: <br>" . implode("<br>", $erreurs_upload);
+            } elseif ($fichiers_uploades > 0) {
+                $_SESSION['message'] = "$fichiers_uploades média(s) ajouté(s). Erreurs :<br>" . implode("<br>", $erreurs_upload);
                 $_SESSION['type_message'] = "warning";
-            } elseif ($fichiers_uploades === 0 && !empty($erreurs_upload)) {
-                $_SESSION['message'] = "Aucune image n'a pu être ajoutée. Erreurs: <br>" . implode("<br>", $erreurs_upload);
+            } elseif (!empty($erreurs_upload)) {
+                $_SESSION['message'] = "Aucun média ajouté. Erreurs :<br>" . implode("<br>", $erreurs_upload);
                 $_SESSION['type_message'] = "error";
             } else {
-                 // Ce cas ne devrait pas être atteint si la vérification initiale !empty($_FILES['images']['name'][0]) est correcte
                 $_SESSION['message'] = "Aucun fichier n'a été traité.";
                 $_SESSION['type_message'] = "info";
             }
-
         } else {
-            throw new Exception("Aucun fichier n'a été uploadé ou une erreur inattendue s'est produite.");
+            throw new Exception("Aucun fichier n'a été sélectionné.");
         }
-    } catch (Exception $e) {
-        // Message d'erreur général
-        $_SESSION['message'] = "Une erreur est survenue : " . $e->getMessage();
+    } catch (Throwable $e) {
+        error_log('CSLMDB galerie upload error: ' . $e->getMessage());
+        $_SESSION['message'] = "Une erreur est survenue : " . e($e->getMessage());
         $_SESSION['type_message'] = "error";
     }
-    
-    // Rediriger pour éviter les soumissions multiples
+
     rediriger('gestion-galerie.php');
 }
 
-// Traitement des actions sur les catégories
-if (isset($_POST['action_categorie'])) {
+// Traitement des actions sur les catégories (CSRF obligatoire)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_categorie'])) {
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $_SESSION['message'] = "Jeton de sécurité expiré. Veuillez réessayer.";
+        $_SESSION['type_message'] = "error";
+        rediriger('gestion-galerie.php');
+    }
+
     try {
         switch ($_POST['action_categorie']) {
             case 'ajouter':
-                $nom = trim($_POST['nom_categorie']);
-                if (empty($nom)) {
-                    throw new Exception("Le nom de la catégorie ne peut pas être vide");
+                $nom = nettoyer($_POST['nom_categorie'] ?? '');
+                if ($nom === '') {
+                    throw new Exception("Le nom de la catégorie ne peut pas être vide.");
                 }
-                
                 $stmt = $mysqli->prepare("INSERT INTO categories_galerie (nom) VALUES (?)");
                 $stmt->bind_param("s", $nom);
                 $stmt->execute();
-                
                 $_SESSION['message'] = "La catégorie a été ajoutée avec succès.";
                 $_SESSION['type_message'] = "success";
                 break;
-                
+
             case 'modifier':
-                $id = intval($_POST['categorie_id']);
-                $nom = trim($_POST['nom_categorie']);
-                if (empty($nom)) {
-                    throw new Exception("Le nom de la catégorie ne peut pas être vide");
+                $id = (int) ($_POST['categorie_id'] ?? 0);
+                $nom = nettoyer($_POST['nom_categorie'] ?? '');
+                if ($id <= 0 || $nom === '') {
+                    throw new Exception("Le nom de la catégorie ne peut pas être vide.");
                 }
-                
                 $stmt = $mysqli->prepare("UPDATE categories_galerie SET nom = ? WHERE id = ?");
                 $stmt->bind_param("si", $nom, $id);
                 $stmt->execute();
-                
                 $_SESSION['message'] = "La catégorie a été modifiée avec succès.";
                 $_SESSION['type_message'] = "success";
                 break;
-                
+
             case 'supprimer':
-                $id = intval($_POST['categorie_id']);
-                
-                // Récupérer toutes les images de la catégorie
+                $id = (int) ($_POST['categorie_id'] ?? 0);
+                if ($id <= 0) {
+                    throw new Exception("Catégorie invalide.");
+                }
                 $stmt = $mysqli->prepare("SELECT fichier FROM galerie WHERE categorie_id = ?");
                 $stmt->bind_param("i", $id);
                 $stmt->execute();
-                $result = $stmt->get_result();
-                
-                // Supprimer les fichiers physiques
-                while ($image = $result->fetch_assoc()) {
-                    $chemin_fichier = "../uploads/galerie/" . $image['fichier'];
-                    supprimer_media($chemin_fichier, $image['fichier']);
+                $fichiers_a_supprimer = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+                $mysqli->begin_transaction();
+                try {
+                    $stmt = $mysqli->prepare("DELETE FROM galerie WHERE categorie_id = ?");
+                    $stmt->bind_param("i", $id);
+                    $stmt->execute();
+
+                    $stmt = $mysqli->prepare("DELETE FROM categories_galerie WHERE id = ?");
+                    $stmt->bind_param("i", $id);
+                    $stmt->execute();
+                    $mysqli->commit();
+                } catch (Throwable $txErr) {
+                    $mysqli->rollback();
+                    throw $txErr;
                 }
-                
-                // Supprimer les entrées de la base de données
-                $stmt = $mysqli->prepare("DELETE FROM galerie WHERE categorie_id = ?");
-                $stmt->bind_param("i", $id);
-                $stmt->execute();
-                
-                // Supprimer la catégorie
-                $stmt = $mysqli->prepare("DELETE FROM categories_galerie WHERE id = ?");
-                $stmt->bind_param("i", $id);
-                $stmt->execute();
-                
-                $_SESSION['message'] = "La catégorie et ses images ont été supprimées avec succès.";
+
+                foreach ($fichiers_a_supprimer as $image) {
+                    supprimer_media("../uploads/galerie/" . basename($image['fichier']), $image['fichier']);
+                }
+
+                $_SESSION['message'] = "La catégorie et ses médias ont été supprimés avec succès.";
                 $_SESSION['type_message'] = "success";
                 break;
         }
-    } catch (Exception $e) {
-        $_SESSION['message'] = "Une erreur est survenue : " . $e->getMessage();
+    } catch (Throwable $e) {
+        error_log('CSLMDB galerie category error: ' . $e->getMessage());
+        $_SESSION['message'] = "Une erreur est survenue : " . e($e->getMessage());
         $_SESSION['type_message'] = "error";
     }
-    
-    // Rediriger pour éviter les soumissions multiples
+
     rediriger('gestion-galerie.php');
 }
 
@@ -446,6 +455,7 @@ require_once '../includes/header.php';
         </div>
         <div class="card-body">
             <form method="post" action="gestion-galerie.php" enctype="multipart/form-data">
+                <?php echo cslmdb_csrf_input(); ?>
                 <input type="hidden" name="action" value="ajouter">
                 <div class="row g-3">
                     <div class="col-md-6">
@@ -556,11 +566,14 @@ require_once '../includes/header.php';
                             
                             <span class="category-badge"><?php echo htmlspecialchars($image['categorie_nom']); ?></span>
                             <div class="gallery-item-actions">
-                                <a href="gestion-galerie.php?action=supprimer&id=<?php echo $image['id']; ?>" 
-                                   class="btn btn-danger btn-sm" 
-                                   onclick="return confirm('Êtes-vous sûr de vouloir supprimer cette image/vidéo ?');">
-                                    <i class="fas fa-trash-alt"></i>
-                                </a>
+                                <form method="post" action="gestion-galerie.php" class="d-inline" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cette image/vidéo ?');">
+                                    <?php echo cslmdb_csrf_input(); ?>
+                                    <input type="hidden" name="action" value="supprimer">
+                                    <input type="hidden" name="id" value="<?php echo (int) $image['id']; ?>">
+                                    <button type="submit" class="btn btn-danger btn-sm">
+                                        <i class="fas fa-trash-alt"></i>
+                                    </button>
+                                </form>
                             </div>
                             <div class="gallery-item-info">
                                 <h6><?php echo htmlspecialchars($image['titre']); ?></h6>
@@ -582,6 +595,7 @@ require_once '../includes/header.php';
     <div class="modal-dialog">
         <div class="modal-content">
             <form method="post" action="gestion-galerie.php">
+                <?php echo cslmdb_csrf_input(); ?>
                 <input type="hidden" name="action_categorie" value="ajouter">
                 <div class="modal-header">
                     <h5 class="modal-title" id="ajoutCategorieModalLabel">Ajouter une catégorie</h5>
@@ -611,6 +625,7 @@ foreach ($categories as $categorie):
         <div class="modal-dialog">
             <div class="modal-content">
                 <form method="post" action="gestion-galerie.php">
+                    <?php echo cslmdb_csrf_input(); ?>
                     <input type="hidden" name="action_categorie" value="modifier">
                     <input type="hidden" name="categorie_id" value="<?php echo $categorie['id']; ?>">
                     <div class="modal-header">
@@ -638,6 +653,7 @@ foreach ($categories as $categorie):
         <div class="modal-dialog">
             <div class="modal-content">
                 <form method="post" action="gestion-galerie.php">
+                    <?php echo cslmdb_csrf_input(); ?>
                     <input type="hidden" name="action_categorie" value="supprimer">
                     <input type="hidden" name="categorie_id" value="<?php echo $categorie['id']; ?>">
                     <div class="modal-header">

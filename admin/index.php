@@ -27,6 +27,7 @@ $nombre_membres_valides = getNombreMembresParStatut($mysqli, 'valide');
 $nombre_candidatures_attente = getNombreMembresParStatut($mysqli, 'en_attente');
 $nombre_membres_refuses = getNombreMembresParStatut($mysqli, 'refuse');
 $stats_cartes = cslmdb_statistiques_cartes($mysqli);
+$stats_profils = cslmdb_statistiques_profils($mysqli);
 
 // Compter le nombre de projets
 $stmt = $mysqli->query("SELECT COUNT(*) FROM projets");
@@ -91,6 +92,49 @@ require_once '../includes/header.php';
                 <i class="fas fa-newspaper fa-2x text-info mt-2"></i>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- Répartition des membres par profil -->
+<div class="row row-cols-1 row-cols-md-3 g-3 mb-4">
+    <div class="col">
+        <a href="gestion-membres.php?tab=valides&amp;profil=eleve" class="text-decoration-none">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="small text-muted text-uppercase fw-bold">Élèves inscrits</div>
+                        <div class="h3 fw-bold text-primary mb-0"><?php echo $stats_profils['eleve']; ?></div>
+                    </div>
+                    <span class="badge bg-primary p-3 rounded-circle"><i class="fas fa-user-graduate fa-lg"></i></span>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col">
+        <a href="gestion-membres.php?tab=valides&amp;profil=professeur" class="text-decoration-none">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="small text-muted text-uppercase fw-bold">Professeurs</div>
+                        <div class="h3 fw-bold text-warning mb-0"><?php echo $stats_profils['professeur']; ?></div>
+                    </div>
+                    <span class="badge bg-warning text-dark p-3 rounded-circle"><i class="fas fa-chalkboard-teacher fa-lg"></i></span>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col">
+        <a href="gestion-membres.php?tab=valides&amp;profil=autre" class="text-decoration-none">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="small text-muted text-uppercase fw-bold">Autres membres</div>
+                        <div class="h3 fw-bold text-info mb-0"><?php echo $stats_profils['autre']; ?></div>
+                    </div>
+                    <span class="badge bg-info text-dark p-3 rounded-circle"><i class="fas fa-user-tie fa-lg"></i></span>
+                </div>
+            </div>
+        </a>
     </div>
 </div>
 
@@ -160,18 +204,16 @@ require_once '../includes/header.php';
             </div>
             <?php if ($nombre_candidatures_attente > 0): ?>
                 <div class="col-md-6 mb-2">
-                    <a href="gestion-membres.php?filtre=en_attente" class="btn btn-success d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <a href="gestion-membres.php?tab=attente" class="btn btn-success d-flex align-items-center justify-content-center gap-2 w-100 py-3">
                         <i class="fas fa-user-check"></i> Valider les candidatures (<?php echo $nombre_candidatures_attente; ?>)
                     </a>
                 </div>
             <?php endif; ?>
-            <?php if ($nombre_messages_non_lus > 0): ?>
-                <div class="col-md-6 mb-2">
-                    <a href="gestion-messages.php" class="btn btn-info d-flex align-items-center justify-content-center gap-2 w-100 py-3 text-white">
-                        <i class="fas fa-envelope"></i> Messages non lus (<?php echo $nombre_messages_non_lus; ?>)
-                    </a>
-                </div>
-            <?php endif; ?>
+            <div class="col-md-6 mb-2">
+                <a href="gestion-messages.php" class="btn btn-info d-flex align-items-center justify-content-center gap-2 w-100 py-3 text-white">
+                    <i class="fas fa-envelope"></i> Messages de contact<?php echo $nombre_messages_non_lus > 0 ? ' (' . $nombre_messages_non_lus . ' non lus)' : ''; ?>
+                </a>
+            </div>
         </div>
     </div>
 </div>
@@ -188,8 +230,9 @@ require_once '../includes/header.php';
                     <tr>
                         <th>Nom</th>
                         <th>Prénom</th>
+                        <th>Type</th>
+                        <th>Profil / Détails</th>
                         <th>Email</th>
-                        <th>Classe</th>
                         <th>Date de candidature</th>
                         <th>Actions</th>
                     </tr>
@@ -207,21 +250,39 @@ require_once '../includes/header.php';
                     $candidatures = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
                     
                     foreach ($candidatures as $candidature):
+                        $badge_p = cslmdb_badge_profile_type($candidature['profile_type'] ?? 'eleve');
                     ?>
                     <tr>
-                        <td><?php echo htmlspecialchars($candidature['nom']); ?></td>
-                        <td><?php echo htmlspecialchars($candidature['prenom']); ?></td>
-                        <td><?php echo htmlspecialchars($candidature['email']); ?></td>
-                        <td><?php echo htmlspecialchars($candidature['classe']); ?></td>
+                        <td><?php echo e($candidature['nom']); ?></td>
+                        <td><?php echo e($candidature['prenom']); ?></td>
+                        <td>
+                            <span class="badge bg-<?php echo htmlspecialchars($badge_p['bs_class']); ?>">
+                                <i class="fas <?php echo htmlspecialchars($badge_p['icon']); ?> me-1"></i><?php echo htmlspecialchars($badge_p['label']); ?>
+                            </span>
+                        </td>
+                        <td><?php echo e(cslmdb_resumer_profil_membre($candidature)); ?></td>
+                        <td><?php echo e($candidature['email'] ?: 'Non renseigné'); ?></td>
                         <td><?php echo formaterDate($candidature['date_candidature']); ?></td>
                         <td>
-                            <div class="btn-group btn-group-sm">
-                                <a href="gestion-membres.php?action=valider&id=<?php echo $candidature['id']; ?>" class="btn btn-success">
-                                    <i class="fas fa-check"></i>
-                                </a>
-                                <a href="gestion-membres.php?action=refuser&id=<?php echo $candidature['id']; ?>" class="btn btn-danger">
-                                    <i class="fas fa-times"></i>
-                                </a>
+                            <div class="d-flex gap-1">
+                                <form method="post" action="gestion-membres.php" class="d-inline" onsubmit="return confirm('Valider ce membre et générer sa carte officielle ?');">
+                                    <?php echo cslmdb_csrf_input(); ?>
+                                    <input type="hidden" name="action" value="valider">
+                                    <input type="hidden" name="id" value="<?php echo (int) $candidature['id']; ?>">
+                                    <input type="hidden" name="tab" value="attente">
+                                    <button type="submit" class="btn btn-sm btn-success" title="Valider et générer la carte">
+                                        <i class="fas fa-check"></i>
+                                    </button>
+                                </form>
+                                <form method="post" action="gestion-membres.php" class="d-inline" onsubmit="return confirm('Refuser cette candidature ?');">
+                                    <?php echo cslmdb_csrf_input(); ?>
+                                    <input type="hidden" name="action" value="refuser">
+                                    <input type="hidden" name="id" value="<?php echo (int) $candidature['id']; ?>">
+                                    <input type="hidden" name="tab" value="attente">
+                                    <button type="submit" class="btn btn-sm btn-danger" title="Refuser">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                </form>
                             </div>
                         </td>
                     </tr>
@@ -232,7 +293,7 @@ require_once '../includes/header.php';
         
         <?php if (count($candidatures) < $nombre_candidatures_attente): ?>
             <div class="text-center p-3">
-                <a href="gestion-membres.php?filtre=en_attente" class="btn btn-outline-primary">Voir toutes les candidatures</a>
+                <a href="gestion-membres.php?tab=attente" class="btn btn-outline-primary">Voir toutes les candidatures</a>
             </div>
         <?php endif; ?>
     </div>
@@ -263,19 +324,24 @@ require_once '../includes/header.php';
                 <tbody>
                     <?php foreach ($projets as $projet): ?>
                     <tr>
-                        <td><?php echo htmlspecialchars($projet['titre']); ?></td>
+                        <td><?php echo e($projet['titre']); ?></td>
                         <td><?php echo formaterDate($projet['date_creation']); ?></td>
                         <td>
-                            <div class="btn-group btn-group-sm">
-                                <a href="../projets.php?id=<?php echo $projet['id']; ?>" class="btn btn-secondary" target="_blank">
+                            <div class="d-flex gap-1">
+                                <a href="../projets.php?id=<?php echo (int) $projet['id']; ?>" class="btn btn-sm btn-secondary" target="_blank" rel="noopener noreferrer">
                                     <i class="fas fa-eye"></i>
                                 </a>
-                                <a href="modifier-projet.php?id=<?php echo $projet['id']; ?>" class="btn btn-primary">
+                                <a href="modifier-projet.php?id=<?php echo (int) $projet['id']; ?>" class="btn btn-sm btn-primary">
                                     <i class="fas fa-edit"></i>
                                 </a>
-                                <a href="gestion-projets.php?action=supprimer&id=<?php echo $projet['id']; ?>" class="btn btn-danger btn-delete">
-                                    <i class="fas fa-trash"></i>
-                                </a>
+                                <form method="post" action="gestion-projets.php" class="d-inline" onsubmit="return confirm('Supprimer définitivement ce projet ?');">
+                                    <?php echo cslmdb_csrf_input(); ?>
+                                    <input type="hidden" name="action" value="supprimer">
+                                    <input type="hidden" name="id" value="<?php echo (int) $projet['id']; ?>">
+                                    <button type="submit" class="btn btn-sm btn-danger">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </form>
                             </div>
                         </td>
                     </tr>

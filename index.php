@@ -1,29 +1,21 @@
 <?php
+/**
+ * Page d'accueil — Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB)
+ */
 
-// Inclure les fichiers nécessaires
 require_once 'includes/db.php';
 require_once 'includes/fonctions.php';
 
-// Démarrer la session
 session_start();
 
-// --- DATA FETCHING STRATEGY ---
-
-// 1. GALERIE (Priorité Absolue - Contenu visuel)
-// Récupérer les 10 dernières images pour le carrousel 3D
-$stmt = $mysqli->prepare("SELECT * FROM galerie ORDER BY date_ajout DESC LIMIT 10");
-$stmt->execute();
-$galerie_items = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-
-// 2. PROJETS (Fallback si vide)
-$stmt = $mysqli->prepare("SELECT * FROM projets ORDER BY date_creation DESC LIMIT 3");
-$stmt->execute();
-$projets = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-
-// 3. INFORMATIONS
-$stmt = $mysqli->prepare("SELECT * FROM informations ORDER BY date_publication DESC LIMIT 3");
-$stmt->execute();
-$informations = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$projets = [];
+try {
+    $stmt = $mysqli->prepare("SELECT id, titre, description, date_creation FROM projets ORDER BY date_creation DESC LIMIT 3");
+    $stmt->execute();
+    $projets = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+} catch (Throwable $e) {
+    error_log('CSLMDB index projets error: ' . $e->getMessage());
+}
 
 $titre_page = "Accueil CSLMDB";
 require_once 'includes/header.php';
@@ -41,7 +33,7 @@ require_once 'includes/header.php';
             <span class="text-accent">L'INCONNU</span>
         </h1>
         <p class="hero-subtitle">
-            Plongez dans un univers où la curiosité rencontre l'innovation. 
+            Plongez dans un univers où la curiosité rencontre l'innovation.
             Le Club Scientifique est votre laboratoire pour façonner le futur.
         </p>
         <div class="d-flex justify-content-center gap-1 gap-md-3 flex-nowrap w-100 px-2">
@@ -58,7 +50,7 @@ require_once 'includes/header.php';
     </div>
 </section>
 
-<!-- 2. SECTION VALEURS (CARTES HOLOGRAPHIQUES) -->
+<!-- 2. SECTION VALEURS -->
 <div class="container" style="margin-top: -80px; position: relative; z-index: 10;">
     <div class="row g-4">
         <div class="col-md-4">
@@ -97,13 +89,11 @@ require_once 'includes/header.php';
     </div>
 </div>
 
-<!-- 3. SECTION REJOINDRE (Rétablie) -->
+<!-- 3. SECTION REJOINDRE -->
 <section class="section-padding" style="margin-top: 100px;">
     <div class="container">
         <div class="card-glass p-5 text-center position-relative overflow-hidden">
-            <!-- Déco fond -->
             <div style="position: absolute; top: -50%; left: -20%; width: 500px; height: 500px; background: radial-gradient(circle, rgba(100,255,218,0.1) 0%, transparent 70%); border-radius: 50%; pointer-events: none;"></div>
-            
             <div class="position-relative z-index-1">
                 <h2 class="mb-4">Rejoignez notre <span class="text-accent">Club Scientifique</span></h2>
                 <p class="lead text-secondary mb-4" style="max-width: 800px; margin: 0 auto;">
@@ -118,7 +108,7 @@ require_once 'includes/header.php';
     </div>
 </section>
 
-<!-- 4. DERNIERS PROJETS (GRID MODERNE) -->
+<!-- 4. DERNIERS PROJETS -->
 <section class="container mb-5" style="margin-top: 100px;">
     <div class="d-flex justify-content-between align-items-end mb-5">
         <div>
@@ -134,13 +124,13 @@ require_once 'includes/header.php';
                     <div class="card-glass h-100 p-0 overflow-hidden group-hover-effect">
                         <div class="card-body p-4 d-flex flex-column">
                             <div class="text-accent mb-3 text-mono small">
-                                <?php echo date('d M Y', strtotime($projet['date_creation'])); ?>
+                                <?php echo formaterDate($projet['date_creation']); ?>
                             </div>
-                            <h4 class="card-title"><?php echo htmlspecialchars($projet['titre']); ?></h4>
+                            <h4 class="card-title"><?php echo e($projet['titre']); ?></h4>
                             <p class="text-secondary flex-grow-1">
-                                <?php echo tronquerTexte(htmlspecialchars($projet['description']), 120); ?>
+                                <?php echo e(tronquerTexte($projet['description'], 120)); ?>
                             </p>
-                            <a href="projets.php?id=<?php echo $projet['id']; ?>" class="text-accent mt-3 d-inline-block">
+                            <a href="projets.php?id=<?php echo (int) $projet['id']; ?>" class="text-accent mt-3 d-inline-block">
                                 En savoir plus <i class="fas fa-chevron-right small ms-1"></i>
                             </a>
                         </div>
@@ -161,116 +151,63 @@ require_once 'includes/header.php';
     <?php endif; ?>
 </section>
 
-<?php require_once 'includes/footer.php'; ?>
-
-<!-- SCRIPTS MASTERCLASS -->
-
-<!-- 1. Swiper JS -->
-<script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
-<!-- 2. Fancybox -->
-<script src="https://cdn.jsdelivr.net/npm/@fancyapps/ui@5.0/dist/fancybox/fancybox.umd.js"></script>
-
+<?php
+$scripts_supplementaires = <<<'HTML'
 <script>
-    // --- A. INITIALISATION SWIPER STANDARD (2D) ---
-    const swiper = new Swiper('.swiper-3d-container', {
-        slidesPerView: 1,
-        spaceBetween: 20,
-        loop: true,
-        grabCursor: true,
-        pagination: {
-            el: '.swiper-pagination',
-            clickable: true,
-        },
-        navigation: {
-            nextEl: '.swiper-button-next',
-            prevEl: '.swiper-button-prev',
-        },
-        autoplay: {
-            delay: 3000,
-            disableOnInteraction: false,
-        },
-        breakpoints: {
-            640: {
-                slidesPerView: 2,
-                spaceBetween: 20,
-            },
-            768: {
-                slidesPerView: 3,
-                spaceBetween: 30,
-            },
-            1024: {
-                slidesPerView: 3,
-                spaceBetween: 30,
-            },
-        },
-    });
-
-    // --- B. INITIALISATION FANCYBOX ---
-    Fancybox.bind("[data-fancybox]", {
-        // Options Fancybox
-    });
-
-    // --- C. MOUSE GLOW EFFECT SUR LES CARTES ---
+document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('.card-glass').forEach(card => {
         card.addEventListener('mousemove', e => {
             const rect = card.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
-            card.style.setProperty('--mouse-x', `${x}px`);
-            card.style.setProperty('--mouse-y', `${y}px`);
+            card.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
+            card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
         });
     });
 
-    // --- D. CANVAS CONSTELLATION SCRIPT ---
     const canvas = document.getElementById('bg-canvas');
+    const heroContainer = document.getElementById('hero-canvas-container');
+    if (!canvas || !heroContainer) return;
+
     const ctx = canvas.getContext('2d');
     let width, height;
     let particles = [];
-
-    // Configuration
-    const particleCount = 70; // Nombre de points
+    const particleCount = 70;
     const connectionDistance = 150;
     const mouseDistance = 200;
 
     function resize() {
         width = canvas.width = window.innerWidth;
-        height = canvas.height = document.getElementById('hero-canvas-container').offsetHeight;
+        height = canvas.height = heroContainer.offsetHeight;
     }
 
     class Particle {
         constructor() {
             this.x = Math.random() * width;
             this.y = Math.random() * height;
-            this.vx = (Math.random() - 0.5) * 1.5; // Vitesse lente
+            this.vx = (Math.random() - 0.5) * 1.5;
             this.vy = (Math.random() - 0.5) * 1.5;
             this.size = Math.random() * 2 + 1;
         }
-
         update() {
             this.x += this.vx;
             this.y += this.vy;
-
-            // Rebondir sur les bords
             if (this.x < 0 || this.x > width) this.vx *= -1;
             if (this.y < 0 || this.y > height) this.vy *= -1;
         }
-
         draw() {
-            ctx.fillStyle = 'rgba(100, 255, 218, 0.7)'; // Cyan
+            ctx.fillStyle = 'rgba(100, 255, 218, 0.7)';
             ctx.beginPath();
             ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
             ctx.fill();
         }
     }
 
-    function initparticles() {
+    function initParticles() {
         particles = [];
         for (let i = 0; i < particleCount; i++) {
             particles.push(new Particle());
         }
     }
 
-    // Souris interactive
     let mouse = { x: null, y: null };
     window.addEventListener('mousemove', e => {
         const rect = canvas.getBoundingClientRect();
@@ -281,20 +218,13 @@ require_once 'includes/header.php';
 
     function animate() {
         ctx.clearRect(0, 0, width, height);
+        particles.forEach(p => { p.update(); p.draw(); });
 
-        // Dessiner les particules
-        particles.forEach(p => {
-            p.update();
-            p.draw();
-        });
-
-        // Dessiner les lignes
         for (let i = 0; i < particles.length; i++) {
             for (let j = i + 1; j < particles.length; j++) {
                 const dx = particles[i].x - particles[j].x;
                 const dy = particles[i].y - particles[j].y;
                 const distance = Math.sqrt(dx * dx + dy * dy);
-
                 if (distance < connectionDistance) {
                     ctx.strokeStyle = `rgba(100, 255, 218, ${1 - distance / connectionDistance})`;
                     ctx.lineWidth = 1;
@@ -304,14 +234,12 @@ require_once 'includes/header.php';
                     ctx.stroke();
                 }
             }
-            
-            // Connexion Souris
-            if (mouse.x != null) {
+            if (mouse.x !== null) {
                 const dx = particles[i].x - mouse.x;
                 const dy = particles[i].y - mouse.y;
                 const distance = Math.sqrt(dx * dx + dy * dy);
-                 if (distance < mouseDistance) {
-                    ctx.strokeStyle = `rgba(87, 203, 255, ${1 - distance / mouseDistance})`; // Bleu plus clair vers la souris
+                if (distance < mouseDistance) {
+                    ctx.strokeStyle = `rgba(87, 203, 255, ${1 - distance / mouseDistance})`;
                     ctx.lineWidth = 1.5;
                     ctx.beginPath();
                     ctx.moveTo(particles[i].x, particles[i].y);
@@ -320,18 +248,16 @@ require_once 'includes/header.php';
                 }
             }
         }
-
         requestAnimationFrame(animate);
     }
 
-    window.addEventListener('resize', () => {
-        resize();
-        initparticles();
-    });
-
-    // Start
+    window.addEventListener('resize', () => { resize(); initParticles(); });
     resize();
-    initparticles();
+    initParticles();
     animate();
-
+});
 </script>
+HTML;
+
+require_once 'includes/footer.php';
+?>

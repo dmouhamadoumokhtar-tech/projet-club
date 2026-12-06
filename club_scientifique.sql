@@ -25,14 +25,17 @@ CREATE TABLE membres (
   id INT AUTO_INCREMENT PRIMARY KEY,
   nom VARCHAR(50) NOT NULL,
   prenom VARCHAR(50) NOT NULL,
-  email VARCHAR(100) NOT NULL UNIQUE,
+  profile_type ENUM('eleve', 'professeur', 'autre') NOT NULL DEFAULT 'eleve',
+  email VARCHAR(100) DEFAULT NULL UNIQUE,
   telephone VARCHAR(20) NOT NULL,
-  classe ENUM('Seconde', 'Première', 'Terminale', 'Supérieur') NOT NULL,
-  serie ENUM('S', 'S1', 'S2', 'Autre') NOT NULL,
+  classe ENUM('Seconde', 'Première', 'Terminale', 'Supérieur') DEFAULT NULL,
+  serie ENUM('S', 'S1', 'S2', 'Autre') DEFAULT NULL,
+  profession VARCHAR(120) DEFAULT NULL,
   photo VARCHAR(500) DEFAULT NULL,
   mot_de_passe VARCHAR(255) NOT NULL,
   statut ENUM('en_attente', 'valide', 'refuse') NOT NULL DEFAULT 'en_attente',
-  date_candidature DATETIME NOT NULL
+  date_candidature DATETIME NOT NULL,
+  KEY idx_membres_profile_type (profile_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Table de séquence atomique pour les numéros de cartes (CSLMDB-YYYY-NNNN)
@@ -82,7 +85,26 @@ CREATE TABLE informations (
   titre VARCHAR(100) NOT NULL,
   contenu TEXT NOT NULL,
   document_url VARCHAR(255) DEFAULT NULL,
+  image VARCHAR(500) DEFAULT NULL,
   date_publication DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Table des jetons de réinitialisation de mot de passe
+CREATE TABLE IF NOT EXISTS password_resets (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(100) NOT NULL,
+  token VARCHAR(128) NOT NULL,
+  created_at DATETIME NOT NULL,
+  KEY idx_password_resets_email (email),
+  KEY idx_password_resets_token (token)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Table des sessions PHP pour environnement serverless (Vercel)
+CREATE TABLE IF NOT EXISTS php_sessions (
+  id VARCHAR(128) NOT NULL PRIMARY KEY,
+  data MEDIUMTEXT NOT NULL,
+  expires INT NOT NULL,
+  KEY idx_php_sessions_expires (expires)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Structure de la table `messages_contact`
@@ -104,7 +126,8 @@ CREATE TABLE galerie (
   titre VARCHAR(100) NOT NULL,
   description TEXT,
   categorie_id INT NOT NULL,
-  fichier VARCHAR(255) NOT NULL,
+  fichier VARCHAR(500) NOT NULL,
+  type VARCHAR(20) NOT NULL DEFAULT 'image',
   date_ajout DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

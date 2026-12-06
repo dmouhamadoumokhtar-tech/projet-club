@@ -21,6 +21,14 @@
             .replace(/'/g, '&#39;');
     }
 
+    function normalizeProfileType(raw) {
+        const val = String(raw || '').trim().toLowerCase();
+        if (val === 'professeur' || val === 'autre') {
+            return val;
+        }
+        return 'eleve';
+    }
+
     function statusMeta(code) {
         switch (code) {
             case 'ACTIF':
@@ -218,6 +226,9 @@
         drawCardBackground(ctx);
 
         const st = statusMeta(cardData.statutCode);
+        const profileType = normalizeProfileType(cardData.profileType);
+        const isProf = profileType === 'professeur';
+        const isAutre = profileType === 'autre';
 
         if (side === 'recto') {
             // === PARTIE SUPÉRIEURE ===
@@ -306,19 +317,34 @@
             const idX = 264;
             const maxIdW = CARD_W - idX - 44;
 
+            if (isProf) {
+                // Mention officielle PROFESSEUR bien visible au-dessus du nom
+                const profTag = 'PROFESSEUR';
+                ctx.font = '800 16px "Outfit", Arial, sans-serif';
+                const profTagW = ctx.measureText(profTag).width + 34;
+                roundRectPath(ctx, idX, 174, profTagW, 34, 17);
+                ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+                ctx.fill();
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 1.6;
+                ctx.stroke();
+                ctx.fillStyle = '#fde68a';
+                ctx.fillText(profTag, idX + 17, 197);
+            }
+
             ctx.fillStyle = '#e0f2fe';
             ctx.font = '600 32px "Outfit", Arial, sans-serif';
-            ctx.fillText(truncateText(ctx, cardData.prenom, maxIdW), idX, 232);
+            ctx.fillText(truncateText(ctx, cardData.prenom, maxIdW), idX, isProf ? 248 : 232);
 
             ctx.fillStyle = '#ffffff';
             ctx.font = '800 44px "Outfit", Arial, sans-serif';
-            ctx.fillText(truncateText(ctx, String(cardData.nom || '').toUpperCase(), maxIdW), idX, 286);
+            ctx.fillText(truncateText(ctx, String(cardData.nom || '').toUpperCase(), maxIdW), idX, isProf ? 298 : 286);
 
             // Badge Numéro de membre
             const numText = cardData.numeroMembre || 'CSLMDB-EN-ATTENTE';
             ctx.font = '700 24px "Space Mono", Consolas, monospace';
             const numW = ctx.measureText(numText).width + 32;
-            const numY = 314;
+            const numY = isProf ? 324 : 314;
             roundRectPath(ctx, idX, numY, numW, 48, 10);
             ctx.fillStyle = 'rgba(2, 16, 36, 0.78)';
             ctx.fill();
@@ -356,7 +382,7 @@
             ctx.lineTo(CARD_W - 42, 424);
             ctx.stroke();
 
-            // Grille métadonnées (gauche)
+            // Grille métadonnées (gauche) adaptée au profil
             const drawMeta = (label, value, mx, my, maxW) => {
                 ctx.fillStyle = '#7dd3fc';
                 ctx.font = '700 13px "Outfit", Arial, sans-serif';
@@ -366,9 +392,17 @@
                 ctx.fillText(truncateText(ctx, value, maxW), mx, my + 27);
             };
 
-            drawMeta('CLASSE', cardData.classe || '—', 44, 462, 220);
-            drawMeta('SÉRIE', cardData.serie || '—', 280, 462, 160);
-            drawMeta('ANNÉE ACADÉMIQUE', cardData.anneeAcademique || '—', 470, 462, 260);
+            if (isProf) {
+                drawMeta('PROFESSION', cardData.profession || 'Professeur', 44, 462, 410);
+                drawMeta('ANNÉE ACADÉMIQUE', cardData.anneeAcademique || '—', 470, 462, 260);
+            } else if (isAutre) {
+                drawMeta('FONCTION / PROFESSION', cardData.profession || 'Membre', 44, 462, 410);
+                drawMeta('ANNÉE ACADÉMIQUE', cardData.anneeAcademique || '—', 470, 462, 260);
+            } else {
+                drawMeta('CLASSE', cardData.classe || '—', 44, 462, 220);
+                drawMeta('SÉRIE', cardData.serie || '—', 280, 462, 160);
+                drawMeta('ANNÉE ACADÉMIQUE', cardData.anneeAcademique || '—', 470, 462, 260);
+            }
 
             drawMeta('ADRESSE E-MAIL', cardData.email || 'Non renseigné', 44, 542, 410);
             drawMeta("STATUT D'ADHÉSION", st.label, 470, 542, 260);
@@ -423,7 +457,7 @@
             ctx.font = '400 20px "Outfit", Arial, sans-serif';
             wrapText(
                 ctx,
-                "Le Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB) réunit des élèves passionnés par les sciences, l'expérimentation, le numérique et l'innovation technologique afin de bâtir les talents scientifiques de demain.",
+                "Le Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB) réunit des élèves, professeurs et passionnés par les sciences, l'expérimentation, le numérique et l'innovation technologique afin de bâtir les talents scientifiques de demain.",
                 textX,
                 186,
                 textMaxW,
@@ -732,7 +766,73 @@
     }
 
     /**
-     * Monte le widget interactif complet (Recto / Verso + boutons PDF & Image) dans un conteneur DOM.
+     * Imprime la carte officielle (Recto + Verso à l'échelle exacte ISO ID-1 85.6mm x 53.98mm).
+     */
+    async function printCard(cardData) {
+        const [recto, verso] = await Promise.all([
+            renderSideCanvas(cardData, 'recto'),
+            renderSideCanvas(cardData, 'verso')
+        ]);
+
+        const rectoUrl = recto.toDataURL('image/png');
+        const versoUrl = verso.toDataURL('image/png');
+        const title = escapeHtml(((cardData.prenom || '') + ' ' + (cardData.nom || '')).trim() + ' — ' + (cardData.numeroMembre || ''));
+
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        document.body.appendChild(iframe);
+
+        const doc = iframe.contentWindow.document;
+        doc.open();
+        doc.write(`<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Impression Carte CSLMDB — ${title}</title>
+<style>
+  @page { size: A4 portrait; margin: 18mm; }
+  body { font-family: Arial, sans-serif; color: #0f172a; text-align: center; margin: 0; padding: 10mm 0; }
+  h1 { font-size: 14pt; margin: 0 0 4pt; letter-spacing: 0.04em; }
+  p.sub { font-size: 9.5pt; color: #475569; margin: 0 0 18mm; }
+  .sheet-card { margin: 0 auto 16mm; width: 85.6mm; }
+  .sheet-label { font-size: 8.5pt; color: #334155; text-align: left; margin-bottom: 3mm; font-weight: bold; }
+  .sheet-card img { width: 85.6mm; height: 53.98mm; display: block; border-radius: 3.18mm; box-shadow: 0 0 0 0.25mm #cbd5e1; }
+  .hint { font-size: 8pt; color: #64748b; margin-top: 8mm; }
+</style>
+</head>
+<body>
+  <h1>CLUB SCIENTIFIQUE DU LYCÉE MABA DIAKHOU BA</h1>
+  <p class="sub">Carte officielle de membre — ${title}</p>
+  <div class="sheet-card">
+    <div class="sheet-label">RECTO (Format officiel 85,6 × 54 mm)</div>
+    <img src="${rectoUrl}" alt="Recto">
+  </div>
+  <div class="sheet-card">
+    <div class="sheet-label">VERSO (Format officiel 85,6 × 54 mm)</div>
+    <img src="${versoUrl}" alt="Verso">
+  </div>
+  <p class="hint">Conseil : imprimez à l'échelle 100 % pour respecter le format officiel ISO ID-1.</p>
+</body>
+</html>`);
+        doc.close();
+
+        setTimeout(() => {
+            try {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+            } finally {
+                setTimeout(() => iframe.remove(), 2500);
+            }
+        }, 250);
+    }
+
+    /**
+     * Monte le widget interactif complet (Recto / Verso + boutons PDF, Image & Impression) dans un conteneur DOM.
      */
     function mount(container, cardData, options) {
         const el = typeof container === 'string' ? document.querySelector(container) : container;
@@ -744,7 +844,54 @@
         }, options || {});
 
         const st = statusMeta(cardData.statutCode);
+        const profileType = normalizeProfileType(cardData.profileType);
+        const isProf = profileType === 'professeur';
+        const isAutre = profileType === 'autre';
         const fullName = escapeHtml((cardData.prenom || '') + ' ' + (cardData.nom || ''));
+
+        const roleBadgeHtml = isProf
+            ? '<div class="mb-1"><span class="cslmdb-role-pill role-professeur"><i class="fas fa-chalkboard-teacher"></i> PROFESSEUR</span></div>'
+            : '';
+
+        let topMetaHtml = '';
+        if (isProf) {
+            topMetaHtml = `
+                <div class="cslmdb-meta-item span-2">
+                    <div class="cslmdb-meta-label">Profession</div>
+                    <div class="cslmdb-meta-value" title="${escapeHtml(cardData.profession || 'Professeur')}">${escapeHtml(cardData.profession || 'Professeur')}</div>
+                </div>
+                <div class="cslmdb-meta-item">
+                    <div class="cslmdb-meta-label">Année</div>
+                    <div class="cslmdb-meta-value">${escapeHtml(cardData.anneeAcademique || '—')}</div>
+                </div>
+            `;
+        } else if (isAutre) {
+            topMetaHtml = `
+                <div class="cslmdb-meta-item span-2">
+                    <div class="cslmdb-meta-label">Fonction / Profession</div>
+                    <div class="cslmdb-meta-value" title="${escapeHtml(cardData.profession || 'Membre')}">${escapeHtml(cardData.profession || 'Membre')}</div>
+                </div>
+                <div class="cslmdb-meta-item">
+                    <div class="cslmdb-meta-label">Année</div>
+                    <div class="cslmdb-meta-value">${escapeHtml(cardData.anneeAcademique || '—')}</div>
+                </div>
+            `;
+        } else {
+            topMetaHtml = `
+                <div class="cslmdb-meta-item">
+                    <div class="cslmdb-meta-label">Classe</div>
+                    <div class="cslmdb-meta-value">${escapeHtml(cardData.classe || '—')}</div>
+                </div>
+                <div class="cslmdb-meta-item">
+                    <div class="cslmdb-meta-label">Série</div>
+                    <div class="cslmdb-meta-value">${escapeHtml(cardData.serie || '—')}</div>
+                </div>
+                <div class="cslmdb-meta-item">
+                    <div class="cslmdb-meta-label">Année</div>
+                    <div class="cslmdb-meta-value">${escapeHtml(cardData.anneeAcademique || '—')}</div>
+                </div>
+            `;
+        }
 
         el.innerHTML = `
             <div class="cslmdb-card-widget">
@@ -782,6 +929,7 @@
                                     <img src="${escapeHtml(cardData.photoUrl)}" alt="Photo de ${fullName}" onerror="this.src='${escapeHtml(cardData.logoUrl.replace('logo-cslmdb.png', 'default-avatar.svg'))}'">
                                 </div>
                                 <div class="cslmdb-identity-block">
+                                    ${roleBadgeHtml}
                                     <div class="cslmdb-member-firstname">${escapeHtml(cardData.prenom)}</div>
                                     <div class="cslmdb-member-lastname">${escapeHtml(cardData.nom)}</div>
                                     <div class="cslmdb-id-row">
@@ -793,18 +941,7 @@
 
                             <div class="cslmdb-card-bottom">
                                 <div class="cslmdb-meta-grid">
-                                    <div class="cslmdb-meta-item">
-                                        <div class="cslmdb-meta-label">Classe</div>
-                                        <div class="cslmdb-meta-value">${escapeHtml(cardData.classe || '—')}</div>
-                                    </div>
-                                    <div class="cslmdb-meta-item">
-                                        <div class="cslmdb-meta-label">Série</div>
-                                        <div class="cslmdb-meta-value">${escapeHtml(cardData.serie || '—')}</div>
-                                    </div>
-                                    <div class="cslmdb-meta-item">
-                                        <div class="cslmdb-meta-label">Année</div>
-                                        <div class="cslmdb-meta-value">${escapeHtml(cardData.anneeAcademique || '—')}</div>
-                                    </div>
+                                    ${topMetaHtml}
                                     <div class="cslmdb-meta-item span-2">
                                         <div class="cslmdb-meta-label">E-mail</div>
                                         <div class="cslmdb-meta-value" title="${escapeHtml(cardData.email)}">${escapeHtml(cardData.email || 'Non renseigné')}</div>
@@ -840,7 +977,7 @@
                             <div class="cslmdb-back-body">
                                 <div class="cslmdb-back-info">
                                     <p class="cslmdb-back-desc">
-                                        Le Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB) promeut la culture scientifique, la recherche, le numérique et l'esprit d'équipe auprès des élèves.
+                                        Le Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB) réunit élèves, professeurs et passionnés pour promouvoir la culture scientifique, la recherche, le numérique et l'innovation.
                                     </p>
                                     <div class="cslmdb-motto-banner">SCIENCE – INNOVATION – EXCELLENCE</div>
                                     <p class="cslmdb-back-notice">
@@ -870,6 +1007,9 @@
                     </button>
                     <button type="button" class="btn cslmdb-btn-png" data-export="png">
                         <i class="fas fa-image"></i> Télécharger en image
+                    </button>
+                    <button type="button" class="btn cslmdb-btn-print" data-export="print">
+                        <i class="fas fa-print"></i> Imprimer
                     </button>
                     ${opts.showVerifyLink && cardData.verificationUrl ? `
                     <a href="${escapeHtml(cardData.verificationUrl)}" target="_blank" rel="noopener" class="btn cslmdb-btn-verify">
@@ -904,9 +1044,10 @@
         if (btnVerso) btnVerso.addEventListener('click', () => setSide(true));
         if (btnFlip) btnFlip.addEventListener('click', () => setSide(!flipper.classList.contains('is-flipped')));
 
-        // Gestion Exports PDF & PNG avec indicateur de chargement
+        // Gestion Exports PDF, PNG & Impression avec indicateur de chargement
         const pdfBtn = el.querySelector('[data-export="pdf"]');
         const pngBtn = el.querySelector('[data-export="png"]');
+        const printBtn = el.querySelector('[data-export="print"]');
 
         if (pdfBtn) {
             pdfBtn.addEventListener('click', async () => {
@@ -942,6 +1083,23 @@
             });
         }
 
+        if (printBtn) {
+            printBtn.addEventListener('click', async () => {
+                const orig = printBtn.innerHTML;
+                printBtn.disabled = true;
+                printBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Préparation...';
+                try {
+                    await printCard(cardData);
+                } catch (err) {
+                    console.error('Erreur impression:', err);
+                    alert("Impossible de préparer l'impression pour le moment.");
+                } finally {
+                    printBtn.disabled = false;
+                    printBtn.innerHTML = orig;
+                }
+            });
+        }
+
         return { setSide };
     }
 
@@ -950,6 +1108,7 @@
         renderSideCanvas: renderSideCanvas,
         downloadPNG: downloadPNG,
         downloadPDF: downloadPDF,
+        printCard: printCard,
         buildPrintPdfBytes: buildPrintPdfBytes
     };
 })(window);

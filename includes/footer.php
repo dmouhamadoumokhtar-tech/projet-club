@@ -1,15 +1,37 @@
+<?php
+require_once __DIR__ . '/config_mail.php';
+$footer_prefixe = (strpos((string) ($_SERVER['PHP_SELF'] ?? ''), 'admin/') !== false) ? '../' : '';
+?>
     </main>
     <footer class="bg-dark text-white py-4 mt-auto">
         <div class="container">
             <div class="row">
                 <div class="col-md-4 mb-3">
-                    <h5>Club Scientifique</h5>
-                    <p class="text-muted">Exploration, découverte et innovation</p>
+                    <h5>Club Scientifique LMDB</h5>
+                    <p class="text-muted mb-1">Exploration, découverte et innovation</p>
+                    <p class="text-muted small mb-0">Lycée Maba Diakhou Ba — Nioro du Rip</p>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <h5>Navigation</h5>
+                    <ul class="list-unstyled small mb-0">
+                        <li><a href="<?php echo $footer_prefixe; ?>projets.php" class="text-muted text-decoration-none">Nos projets</a></li>
+                        <li><a href="<?php echo $footer_prefixe; ?>galerie.php" class="text-muted text-decoration-none">Galerie</a></li>
+                        <li><a href="<?php echo $footer_prefixe; ?>informations.php" class="text-muted text-decoration-none">Informations</a></li>
+                        <li><a href="<?php echo $footer_prefixe; ?>devenir-membre.php" class="text-muted text-decoration-none">Devenir membre</a></li>
+                    </ul>
                 </div>
                 <div class="col-md-4 mb-3">
                     <h5>Contact</h5>
-                    <p><i class="fas fa-envelope me-2"></i>contact@cslmdb.com(pas encore dispo)</p>
-                    <p><i class="fas fa-phone me-2"></i>+221 775889711</p>
+                    <p class="mb-2">
+                        <i class="fas fa-envelope me-2"></i>
+                        <a href="mailto:<?php echo htmlspecialchars(CLUB_CONTACT_EMAIL, ENT_QUOTES, 'UTF-8'); ?>" class="text-white text-decoration-none" style="word-break: break-all;">
+                            <?php echo htmlspecialchars(CLUB_CONTACT_EMAIL, ENT_QUOTES, 'UTF-8'); ?>
+                        </a>
+                    </p>
+                    <p class="mb-0">
+                        <i class="fas fa-phone me-2"></i>
+                        <a href="tel:+221775889711" class="text-white text-decoration-none">+221 77 588 97 11</a>
+                    </p>
                 </div>
             </div>
             <hr>
@@ -18,9 +40,9 @@
             </div>
         </div>
     </footer>
-    
+
     <!-- WhatsApp Floating Button -->
-    <a href="https://chat.whatsapp.com/BSFSXUpOibU4TiYzw2WKTN" class="whatsapp-btn" target="_blank" title="Rejoindre le groupe WhatsApp">
+    <a href="https://chat.whatsapp.com/BSFSXUpOibU4TiYzw2WKTN" class="whatsapp-btn" target="_blank" rel="noopener noreferrer" title="Rejoindre le groupe WhatsApp">
         <div class="whatsapp-pulse"></div>
         <i class="fab fa-whatsapp"></i>
     </a>
@@ -28,11 +50,12 @@
     <!-- Bootstrap Bundle with Popper -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <!-- Script JavaScript principal -->
-    <script src="<?php echo (strpos($_SERVER['PHP_SELF'], 'admin/') !== false) ? '../' : ''; ?>js/script.js"></script>
+    <script src="<?php echo $footer_prefixe; ?>js/script.js"></script>
 
     <?php
-    // Inclusion conditionnelle du script de validation si on est sur la page devenir-membre
-    if (basename($_SERVER['PHP_SELF']) === 'devenir-membre.php') {
+    if (!empty($scripts_supplementaires)) {
+        echo $scripts_supplementaires;
+    } elseif (basename((string) ($_SERVER['PHP_SELF'] ?? '')) === 'devenir-membre.php') {
         echo '<script src="js/validation.js"></script>';
     }
     ?>

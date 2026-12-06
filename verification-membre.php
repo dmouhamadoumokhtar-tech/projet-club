@@ -60,8 +60,8 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/css/style.css">
-    <link rel="stylesheet" href="/css/carte-membre.css">
+    <link rel="stylesheet" href="/css/style.css?v=20261206">
+    <link rel="stylesheet" href="/css/carte-membre.css?v=20261206">
     <style>
         body {
             background: radial-gradient(circle at top, #0a244d 0%, #020c1b 65%);
@@ -176,6 +176,13 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
                             </div>
                             <div class="text-center text-sm-start flex-grow-1">
                                 <div class="small text-info text-uppercase fw-bold" style="letter-spacing:0.08em;">Titulaire de la carte</div>
+                                <?php if (($carte['profile_type'] ?? 'eleve') === 'professeur'): ?>
+                                    <div class="mt-1 mb-1">
+                                        <span class="cslmdb-role-pill role-professeur" style="font-size:0.78rem;padding:0.28em 0.8em;">
+                                            <i class="fas fa-chalkboard-teacher"></i> PROFESSEUR
+                                        </span>
+                                    </div>
+                                <?php endif; ?>
                                 <h1 class="h3 fw-bold text-white mb-1">
                                     <?php echo htmlspecialchars($carte['prenom']); ?>
                                     <span class="text-uppercase"><?php echo htmlspecialchars($carte['nom']); ?></span>
@@ -196,10 +203,23 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
                         <div class="row g-3">
                             <div class="col-sm-6">
                                 <div class="verify-field-box h-100">
-                                    <div class="verify-field-label">Classe &amp; Série</div>
-                                    <div class="verify-field-value">
-                                        <?php echo htmlspecialchars($carte['classe'] . ' — Série ' . $carte['serie']); ?>
-                                    </div>
+                                    <?php $v_type = $carte['profile_type'] ?? 'eleve'; ?>
+                                    <?php if ($v_type === 'professeur'): ?>
+                                        <div class="verify-field-label">Profil &amp; Profession</div>
+                                        <div class="verify-field-value">
+                                            PROFESSEUR — <?php echo htmlspecialchars($carte['profession'] !== '' ? $carte['profession'] : 'Enseignant'); ?>
+                                        </div>
+                                    <?php elseif ($v_type === 'autre'): ?>
+                                        <div class="verify-field-label">Fonction / Profession</div>
+                                        <div class="verify-field-value">
+                                            <?php echo htmlspecialchars($carte['profession'] !== '' ? $carte['profession'] : 'Membre'); ?>
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="verify-field-label">Classe &amp; Série</div>
+                                        <div class="verify-field-value">
+                                            <?php echo htmlspecialchars($carte['classe'] . ' — Série ' . $carte['serie']); ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                             <div class="col-sm-6">

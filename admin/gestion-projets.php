@@ -1,61 +1,58 @@
 <?php
 /**
- * Gestion des projets du Club Scientifique
- * 
- * Permet aux administrateurs de gérer les projets (liste, ajout, modification, suppression)
+ * Gestion des projets du Club Scientifique (Admin) — CSLMDB
  */
 
-// Inclure les fichiers nécessaires
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
 
-// Démarrer la session
 session_start();
 
-// Vérifier si l'utilisateur est connecté et est un administrateur
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin' || !isset($_SESSION['admin_id'])) {
+if (!estAdmin()) {
     $_SESSION['message'] = "Vous devez être connecté en tant qu'administrateur pour accéder à cette page.";
     $_SESSION['type_message'] = "error";
     rediriger('connexion.php');
 }
 
-// Traitement de la suppression d'un projet
-if (isset($_GET['action']) && $_GET['action'] === 'supprimer' && isset($_GET['id'])) {
-    $id = intval($_GET['id']);
-    
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'supprimer') {
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $_SESSION['message'] = "Jeton de sécurité expiré. Veuillez réessayer.";
+        $_SESSION['type_message'] = "error";
+        rediriger('gestion-projets.php');
+    }
+
+    $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
     if ($id > 0) {
         try {
-            // Supprimer le projet
             $stmt = $mysqli->prepare("DELETE FROM projets WHERE id = ?");
             $stmt->bind_param("i", $id);
             $stmt->execute();
-            
-            // Message de succès
+
             $_SESSION['message'] = "Le projet a été supprimé avec succès.";
             $_SESSION['type_message'] = "success";
-        } catch (Exception $e) {
-            // Message d'erreur
+        } catch (Throwable $e) {
+            error_log('CSLMDB delete projet error: ' . $e->getMessage());
             $_SESSION['message'] = "Une erreur est survenue lors de la suppression du projet.";
             $_SESSION['type_message'] = "error";
         }
     }
-    
-    // Rediriger pour éviter la ré-exécution lors d'un rafraîchissement
+
     rediriger('gestion-projets.php');
 }
 
-// Récupérer tous les projets
-$stmt = $mysqli->query("SELECT * FROM projets ORDER BY date_creation DESC");
-$projets = $stmt->fetch_all(MYSQLI_ASSOC);
+$projets = [];
+try {
+    $res = $mysqli->query("SELECT * FROM projets ORDER BY date_creation DESC");
+    $projets = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+} catch (Throwable $e) {
+    error_log('CSLMDB list projets error: ' . $e->getMessage());
+}
 
-// Titre de la page pour l'affichage dans l'en-tête
 $titre_page = "Gestion des projets";
-
-// Inclure l'en-tête
 require_once '../includes/header.php';
 ?>
 
-<div class="d-flex align-items-center justify-content-between mb-4">
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
     <h1 class="h2 mb-0">Gestion des projets</h1>
     <div>
         <a href="index.php" class="btn btn-outline-secondary me-2">
@@ -82,19 +79,24 @@ require_once '../includes/header.php';
                 <tbody>
                     <?php foreach ($projets as $projet): ?>
                     <tr>
-                        <td class="fw-semibold"><?php echo htmlspecialchars($projet['titre']); ?></td>
+                        <td class="fw-semibold"><?php echo e($projet['titre']); ?></td>
                         <td><?php echo formaterDate($projet['date_creation']); ?></td>
                         <td>
-                            <div class="btn-group btn-group-sm">
-                                <a href="../projets.php?id=<?php echo $projet['id']; ?>" class="btn btn-secondary" target="_blank">
+                            <div class="d-flex gap-1">
+                                <a href="../projets.php?id=<?php echo (int) $projet['id']; ?>" class="btn btn-sm btn-secondary" target="_blank" rel="noopener noreferrer" title="Voir">
                                     <i class="fas fa-eye"></i>
                                 </a>
-                                <a href="modifier-projet.php?id=<?php echo $projet['id']; ?>" class="btn btn-primary">
+                                <a href="modifier-projet.php?id=<?php echo (int) $projet['id']; ?>" class="btn btn-sm btn-primary" title="Modifier">
                                     <i class="fas fa-edit"></i>
                                 </a>
-                                <a href="gestion-projets.php?action=supprimer&id=<?php echo $projet['id']; ?>" class="btn btn-danger btn-delete">
-                                    <i class="fas fa-trash"></i>
-                                </a>
+                                <form method="post" action="gestion-projets.php" class="d-inline" onsubmit="return confirm('Supprimer définitivement ce projet ?');">
+                                    <?php echo cslmdb_csrf_input(); ?>
+                                    <input type="hidden" name="action" value="supprimer">
+                                    <input type="hidden" name="id" value="<?php echo (int) $projet['id']; ?>">
+                                    <button type="submit" class="btn btn-sm btn-danger" title="Supprimer">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </form>
                             </div>
                         </td>
                     </tr>
@@ -110,7 +112,4 @@ require_once '../includes/header.php';
     </div>
 </div>
 
-<?php
-// Inclure le pied de page
-require_once '../includes/footer.php';
-?>
+<?php require_once '../includes/footer.php'; ?>

@@ -1,33 +1,45 @@
 <?php
-// Page de connexion admin
+/**
+ * Page de connexion administrateur — CSLMDB
+ */
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
 session_start();
 
-if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') {
+if (estAdmin()) {
     rediriger('index.php');
 }
 
+$email = '';
 $erreur = '';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = nettoyer($_POST['email'] ?? '');
     $mot_de_passe = $_POST['mot_de_passe'] ?? '';
 
-    if (empty($email) || empty($mot_de_passe)) {
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $erreur = "Jeton de sécurité expiré. Veuillez réessayer.";
+    } elseif ($email === '' || $mot_de_passe === '') {
         $erreur = "Tous les champs sont obligatoires.";
     } else {
-        $stmt = $mysqli->prepare("SELECT * FROM admins WHERE email = ? LIMIT 1");
-        $stmt->bind_param("s", $email);
-        $stmt->execute();
-        $result = $stmt->get_result();
-        $admin = $result->fetch_assoc();
+        try {
+            $stmt = $mysqli->prepare("SELECT * FROM admins WHERE LOWER(email) = LOWER(?) LIMIT 1");
+            $stmt->bind_param("s", $email);
+            $stmt->execute();
+            $admin = $stmt->get_result()->fetch_assoc();
 
-        if ($admin && password_verify($mot_de_passe, $admin['mot_de_passe'])) {
-            $_SESSION['admin_id'] = $admin['id'];
-            $_SESSION['role'] = 'admin';
-            rediriger('index.php');
-        } else {
-            $erreur = "Email ou mot de passe incorrect.";
+            if ($admin && password_verify($mot_de_passe, $admin['mot_de_passe'])) {
+                session_regenerate_id(true);
+                $_SESSION['admin_id'] = (int) $admin['id'];
+                $_SESSION['role'] = 'admin';
+                unset($_SESSION['utilisateur_id']);
+                rediriger('index.php');
+            } else {
+                $erreur = "Email ou mot de passe incorrect.";
+            }
+        } catch (Throwable $e) {
+            error_log('CSLMDB admin login error: ' . $e->getMessage());
+            $erreur = "Erreur technique lors de la connexion. Veuillez réessayer.";
         }
     }
 }
@@ -39,22 +51,26 @@ require_once '../includes/header.php';
     <div class="col-lg-5 col-md-7">
         <div class="card shadow-sm border-0 mt-5">
             <div class="card-header bg-primary text-white">
-                <h1 class="h4 mb-0">Connexion administrateur</h1>
+                <h1 class="h4 mb-0"><i class="fas fa-user-shield me-2"></i>Connexion administrateur</h1>
             </div>
             <div class="card-body p-4">
-                <?php if (!empty($erreur)): ?>
+                <?php if ($erreur !== ''): ?>
                     <div class="alert alert-danger">
-                        <?php echo $erreur; ?>
+                        <?php echo e($erreur); ?>
                     </div>
                 <?php endif; ?>
                 <form method="post" action="">
+                    <?php echo cslmdb_csrf_input(); ?>
                     <div class="mb-3">
                         <label for="email" class="form-label">Email administrateur</label>
-                        <input type="email" class="form-control" id="email" name="email" required>
+                        <input type="email" class="form-control" id="email" name="email" value="<?php echo e($email); ?>" required>
                     </div>
                     <div class="mb-3">
                         <label for="mot_de_passe" class="form-label">Mot de passe</label>
                         <input type="password" class="form-control" id="mot_de_passe" name="mot_de_passe" required>
+                    </div>
+                    <div class="text-end mb-3">
+                        <a href="../mot-de-passe-oublie.php" class="small text-decoration-none">Mot de passe oublié ?</a>
                     </div>
                     <button type="submit" class="btn btn-primary w-100">Connexion admin</button>
                 </form>
@@ -62,4 +78,4 @@ require_once '../includes/header.php';
         </div>
     </div>
 </div>
-<?php require_once '../includes/footer.php'; ?> 
+<?php require_once '../includes/footer.php'; ?>

@@ -1,12 +1,14 @@
 <?php
-require_once __DIR__ . '/../includes/db_connexion.php';
-require_once __DIR__ . '/../includes/session_db.php';
+/**
+ * Déconnexion administrateur — CSLMDB
+ */
+require_once '../includes/fonctions.php';
+
 session_start();
-// Détruire toutes les variables de session
 $_SESSION = [];
-// Détruire la session
-session_destroy();
-// Rediriger vers la page de connexion admin
-header('Location: connexion.php');
-exit;
-?>
+session_regenerate_id(true);
+
+$_SESSION['message'] = "Vous avez été déconnecté de l'espace administrateur.";
+$_SESSION['type_message'] = "info";
+
+rediriger('connexion.php');

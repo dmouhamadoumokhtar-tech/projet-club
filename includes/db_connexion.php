@@ -21,8 +21,8 @@ if (!function_exists('cslmdb_connexion_mysql')) {
         return [
             'hote' => getenv('MYSQLHOST') ?: getenv('DB_HOST') ?: 'localhost',
             'base' => getenv('MYSQLDATABASE') ?: getenv('DB_NAME') ?: 'club_scientifique',
-            'utilisateur' => getenv('MYSQLUSER') ?: getenv('DB_USER') ?: 'club_sicentifique',
-            'motdepasse' => getenv('MYSQLPASSWORD') !== false ? getenv('MYSQLPASSWORD') : (getenv('DB_PASS') !== false ? getenv('DB_PASS') : 'A1956'),
+            'utilisateur' => getenv('MYSQLUSER') ?: getenv('DB_USER') ?: 'root',
+            'motdepasse' => getenv('MYSQLPASSWORD') !== false ? getenv('MYSQLPASSWORD') : (getenv('DB_PASS') !== false ? getenv('DB_PASS') : ''),
             'port' => (int) (getenv('MYSQLPORT') ?: getenv('DB_PORT') ?: 3306),
         ];
     }
@@ -50,9 +50,11 @@ if (!function_exists('cslmdb_connexion_mysql')) {
             $flags = MYSQLI_CLIENT_SSL;
         }
         if (!@$mysqli->real_connect($p['hote'], $p['utilisateur'], $p['motdepasse'], $p['base'], $p['port'], null, $flags)) {
-            throw new Exception('Erreur connexion  : ' . mysqli_connect_error());
+            throw new Exception('Erreur connexion base de données : ' . mysqli_connect_error());
         }
         $mysqli->set_charset('utf8mb4');
+        // Activer les exceptions MySQLi afin que les blocs try/catch détectent réellement les erreurs SQL
+        mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
         $connexion = $mysqli;
         return $connexion;
     }

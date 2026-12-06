@@ -18,12 +18,13 @@ $utilisateur_id = (int) $_SESSION['utilisateur_id'];
 $csrf_token = cslmdb_csrf_token();
 $success = $error = '';
 
-// Charger l'état actuel avant modification (notamment pour l'ancienne photo)
-$stmtPrev = $mysqli->prepare("SELECT photo, statut FROM membres WHERE id = ? LIMIT 1");
+// Charger l'état actuel avant modification (notamment pour le profil et l'ancienne photo)
+$stmtPrev = $mysqli->prepare("SELECT profile_type, photo, statut FROM membres WHERE id = ? LIMIT 1");
 $stmtPrev->bind_param("i", $utilisateur_id);
 $stmtPrev->execute();
 $prevRow = $stmtPrev->get_result()->fetch_assoc();
 $stmtPrev->close();
+$prev_profile_type = cslmdb_normaliser_profile_type($prevRow['profile_type'] ?? 'eleve');
 
 // 1. Gestion de la modification des infos (et de la photo personnelle)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['modifier_infos'])) {
@@ -34,12 +35,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['modifier_infos'])) {
         $telephone = nettoyer($_POST['telephone'] ?? '');
         $classe = nettoyer($_POST['classe'] ?? '');
         $serie = nettoyer($_POST['serie'] ?? '');
+        $profession = nettoyer($_POST['profession'] ?? '');
+
         if (!empty($email) && !estEmailValide($email)) {
             $error = "L'email n'est pas valide.";
         } elseif (!estTelephoneValide($telephone)) {
             $error = "Le téléphone n'est pas valide.";
-        } elseif (empty($classe) || empty($serie)) {
+        } elseif ($prev_profile_type === 'eleve' && (empty($classe) || empty($serie))) {
             $error = "Classe et série obligatoires.";
+        } elseif ($prev_profile_type !== 'eleve' && ($profession === '' || mb_strlen($profession, 'UTF-8') < 2 || mb_strlen($profession, 'UTF-8') > 120)) {
+            $error = ($prev_profile_type === 'professeur')
+                ? "Veuillez indiquer votre profession (2 à 120 caractères)."
+                : "Veuillez indiquer votre fonction ou profession (2 à 120 caractères).";
         } else {
             $photo_finale = $prevRow['photo'] ?? null;
             if (isset($_FILES['photo']) && $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE) {
@@ -52,14 +59,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['modifier_infos'])) {
             }
 
             if ($error === '') {
-                $stmt = $mysqli->prepare("UPDATE membres SET email=?, telephone=?, classe=?, serie=?, photo=? WHERE id=?");
-                $stmt->bind_param("sssssi", $email, $telephone, $classe, $serie, $photo_finale, $utilisateur_id);
-                if ($stmt->execute()) {
-                    $success = "Informations et photo mises à jour avec succès.";
+                $email_bdd = ($email !== '') ? $email : null;
+                $tel_norm = normaliserTelephone($telephone);
+
+                if ($prev_profile_type === 'eleve') {
+                    $classe_bdd = cslmdb_normaliser_classe_pour_bdd($mysqli, $classe);
+                    if ($classe_bdd === '') {
+                        $error = "Classe sélectionnée invalide.";
+                    } else {
+                        try {
+                            $stmt = $mysqli->prepare("UPDATE membres SET email=?, telephone=?, classe=?, serie=?, profession=NULL, photo=? WHERE id=?");
+                            $stmt->bind_param("sssssi", $email_bdd, $tel_norm, $classe_bdd, $serie, $photo_finale, $utilisateur_id);
+                            $stmt->execute();
+                            $stmt->close();
+                            $success = "Informations et photo mises à jour avec succès.";
+                        } catch (Throwable $updErr) {
+                            error_log('CSLMDB mon-espace update error: ' . $updErr->getMessage());
+                            $error = "Erreur lors de la mise à jour (cet e-mail est peut-être déjà utilisé).";
+                        }
+                    }
                 } else {
-                    $error = "Erreur lors de la mise à jour.";
+                    try {
+                        $stmt = $mysqli->prepare("UPDATE membres SET email=?, telephone=?, classe=NULL, serie=NULL, profession=?, photo=? WHERE id=?");
+                        $stmt->bind_param("ssssi", $email_bdd, $tel_norm, $profession, $photo_finale, $utilisateur_id);
+                        $stmt->execute();
+                        $stmt->close();
+                        $success = "Informations et photo mises à jour avec succès.";
+                    } catch (Throwable $updErr) {
+                        error_log('CSLMDB mon-espace update error: ' . $updErr->getMessage());
+                        $error = "Erreur lors de la mise à jour (cet e-mail est peut-être déjà utilisé).";
+                    }
                 }
-                $stmt->close();
             }
         }
     }
@@ -163,8 +193,17 @@ require_once 'includes/header.php';
                         <?php endif; ?>
                     </div>
 
+                    <?php
+                    $membre_profile_type = cslmdb_normaliser_profile_type($membre['profile_type'] ?? 'eleve');
+                    $membre_badge_profil = cslmdb_badge_profile_type($membre_profile_type);
+                    ?>
                     <h3 class="text-white mb-1"><?php echo htmlspecialchars($membre['prenom'] . ' ' . $membre['nom']); ?></h3>
-                    <p class="text-accent mb-2"><?php echo htmlspecialchars(cslmdb_formater_classe($membre['classe']) . ' ' . $membre['serie']); ?></p>
+                    <div class="mb-1">
+                        <span class="badge bg-<?php echo htmlspecialchars($membre_badge_profil['bs_class']); ?>">
+                            <i class="fas <?php echo htmlspecialchars($membre_badge_profil['icon']); ?> me-1"></i><?php echo htmlspecialchars($membre_badge_profil['label']); ?>
+                        </span>
+                    </div>
+                    <p class="text-accent mb-2"><?php echo htmlspecialchars(cslmdb_resumer_profil_membre($membre)); ?></p>
 
                     <?php if ($a_une_carte): ?>
                         <div class="mb-3">
@@ -201,6 +240,9 @@ require_once 'includes/header.php';
                             </button>
                             <button type="button" id="btn-quick-png" class="btn btn-outline-info btn-sm rounded-pill">
                                 <i class="fas fa-image me-2"></i>TÉLÉCHARGER EN IMAGE
+                            </button>
+                            <button type="button" id="btn-quick-print" class="btn btn-outline-light btn-sm rounded-pill">
+                                <i class="fas fa-print me-2"></i>IMPRIMER MA CARTE
                             </button>
                         <?php endif; ?>
                         <a href="deconnexion.php" class="btn btn-outline-danger btn-sm rounded-pill mt-1">
@@ -309,7 +351,7 @@ require_once 'includes/header.php';
                                             <img id="preview-photo-espace" src="<?php echo htmlspecialchars($photo_profil_url); ?>" onerror="this.src='assets/default-avatar.svg'" alt="Aperçu photo" class="rounded-3 border border-info" style="width:68px;height:82px;object-fit:cover;object-position:center top;background:#0b2545;">
                                             <div class="flex-grow-1">
                                                 <input type="file" class="form-control form-control-glass" name="photo" id="input-photo-espace" accept="image/jpeg,image/png,image/webp">
-                                                <div class="form-text text-muted small">JPG, PNG ou WEBP (5 Mo max). Utilisée directement sur votre carte officielle et dans le PDF.</div>
+                                                <div class="form-text text-muted small">JPG, PNG ou WEBP (4 Mo max). Utilisée directement sur votre carte officielle et dans le PDF.</div>
                                             </div>
                                         </div>
                                     </div>
@@ -327,6 +369,7 @@ require_once 'includes/header.php';
                                             <input type="text" class="form-control form-control-glass border-start-0 ps-0" name="telephone" value="<?php echo htmlspecialchars($membre['telephone'] ?? ''); ?>" required>
                                         </div>
                                     </div>
+                                    <?php if ($membre_profile_type === 'eleve'): ?>
                                     <div class="col-md-6">
                                         <label class="form-label text-accent small text-uppercase fw-bold">Classe</label>
                                         <?php $classe_actuelle = $membre['classe'] ?? ''; ?>
@@ -346,6 +389,17 @@ require_once 'includes/header.php';
                                             <option value="Autre" <?php echo ($membre['serie'] == 'Autre') ? 'selected' : ''; ?>>Autre</option>
                                         </select>
                                     </div>
+                                    <?php else: ?>
+                                    <div class="col-12">
+                                        <label class="form-label text-accent small text-uppercase fw-bold">
+                                            <?php echo ($membre_profile_type === 'professeur') ? 'Profession' : 'Fonction ou profession'; ?>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-transparent border-end-0 text-accent" style="border-color: rgba(255,255,255,0.1);"><i class="fas fa-briefcase"></i></span>
+                                            <input type="text" class="form-control form-control-glass border-start-0 ps-0" name="profession" maxlength="120" value="<?php echo htmlspecialchars($membre['profession'] ?? ''); ?>" required>
+                                        </div>
+                                    </div>
+                                    <?php endif; ?>
                                 </div>
                                 <div class="text-end">
                                     <button type="submit" name="modifier_infos" class="btn btn-accent rounded-pill px-4"><i class="fas fa-save me-2"></i>Enregistrer</button>
@@ -387,7 +441,7 @@ require_once 'includes/header.php';
 <div style="height: 100px;"></div>
 
 <script src="js/qrcode-gen.js"></script>
-<script src="js/carte-membre.js"></script>
+<script src="js/carte-membre.js?v=20261206"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const inputPhoto = document.getElementById('input-photo-espace');
@@ -396,8 +450,8 @@ document.addEventListener('DOMContentLoaded', function() {
         inputPhoto.addEventListener('change', function() {
             const f = this.files && this.files[0];
             if (!f) return;
-            if (f.size > 5 * 1024 * 1024) {
-                alert('La photo ne doit pas dépasser 5 Mo.');
+            if (f.size > 4 * 1024 * 1024) {
+                alert('La photo ne doit pas dépasser 4 Mo.');
                 this.value = '';
                 return;
             }
@@ -408,7 +462,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     <?php if ($a_une_carte && $payload_carte): ?>
-    const cardData = <?php echo json_encode($payload_carte, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
+    const cardData = <?php echo json_encode($payload_carte, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     const container = document.getElementById('cslmdb-member-card-container');
     if (container && window.CSLMDBCard) {
         window.CSLMDBCard.mount(container, cardData, { showDownloadButtons: true, showVerifyLink: true });
@@ -431,6 +485,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const btnQuickPng = document.getElementById('btn-quick-png');
     if (btnQuickPng) {
         btnQuickPng.addEventListener('click', () => window.CSLMDBCard.downloadPNG(cardData));
+    }
+
+    const btnQuickPrint = document.getElementById('btn-quick-print');
+    if (btnQuickPrint) {
+        btnQuickPrint.addEventListener('click', () => window.CSLMDBCard.printCard(cardData));
     }
     <?php endif; ?>
 });
