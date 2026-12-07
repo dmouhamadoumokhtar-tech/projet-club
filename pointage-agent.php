@@ -233,6 +233,10 @@ include __DIR__ . '/includes/header.php';
                                         <button type="button" id="btnStartAgentScan" class="btn btn-info text-dark fw-bold btn-lg py-3">
                                             <i class="fas fa-camera me-2"></i>Démarrer le scanner
                                         </button>
+                                        <label for="agentQrFileInput" class="btn btn-outline-info btn-sm mb-0 py-2">
+                                            <i class="fas fa-image me-2"></i>Scanner depuis une photo du badge
+                                        </label>
+                                        <input type="file" id="agentQrFileInput" accept="image/*" capture="environment" class="d-none">
                                         <button type="button" id="btnStopAgentScan" class="btn btn-outline-danger btn-sm d-none">
                                             <i class="fas fa-stop-circle me-1"></i>Arrêter le scanner
                                         </button>
@@ -603,17 +607,34 @@ include __DIR__ . '/includes/header.php';
 
     const btnStart = document.getElementById('btnStartAgentScan');
     const btnStop = document.getElementById('btnStopAgentScan');
+    const agentScanCfg = {
+        fps: 10,
+        qrbox: (w, h) => {
+            const s = Math.max(170, Math.floor(Math.min(w, h) * 0.72));
+            return { width: s, height: s };
+        }
+    };
     if (btnStart && btnStop && window.Html5Qrcode) {
         btnStart.addEventListener('click', async () => {
             if (qrScanner) return;
             qrScanner = new Html5Qrcode('agent-qr-reader');
             try {
-                await qrScanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 230 }, (decoded) => traiterScanAgent(decoded));
+                await qrScanner.start({ facingMode: 'environment' }, agentScanCfg, (decoded) => traiterScanAgent(decoded));
                 btnStart.classList.add('d-none');
                 btnStop.classList.remove('d-none');
             } catch (e) {
+                try {
+                    const cams = await Html5Qrcode.getCameras();
+                    if (cams && cams.length) {
+                        const back = cams.find(c => /back|rear|environment|arrière/i.test(c.label || '')) || cams[0];
+                        await qrScanner.start(back.id, agentScanCfg, (decoded) => traiterScanAgent(decoded));
+                        btnStart.classList.add('d-none');
+                        btnStop.classList.remove('d-none');
+                        return;
+                    }
+                } catch (e2) {}
                 qrScanner = null;
-                if (feedbackBox) feedbackBox.innerHTML = '<div class="alert alert-warning mb-0">Caméra non disponible ou refusée : utilisez la saisie manuelle du N° de carte.</div>';
+                if (feedbackBox) feedbackBox.innerHTML = '<div class="alert alert-warning mb-0">Caméra bloquée ou absente : utilisez « Scanner depuis une photo du badge » ou la saisie manuelle du N° de carte.</div>';
             }
         });
         btnStop.addEventListener('click', async () => {
@@ -622,6 +643,23 @@ include __DIR__ . '/includes/header.php';
             qrScanner = null;
             btnStop.classList.add('d-none');
             btnStart.classList.remove('d-none');
+        });
+    }
+    const agentFileInput = document.getElementById('agentQrFileInput');
+    if (agentFileInput && window.Html5Qrcode) {
+        agentFileInput.addEventListener('change', async (ev) => {
+            const f = ev.target.files && ev.target.files[0];
+            if (!f) return;
+            const fileScanner = new Html5Qrcode('agent-qr-reader');
+            try {
+                const decoded = await fileScanner.scanFile(f, false);
+                traiterScanAgent(decoded);
+            } catch (err) {
+                playBeep(false);
+                if (feedbackBox) feedbackBox.innerHTML = '<div class="alert alert-danger mb-0">QR code non détecté sur cette photo. Rapprochez-vous du QR du badge et réessayez.</div>';
+            } finally {
+                agentFileInput.value = '';
+            }
         });
     }
 })();

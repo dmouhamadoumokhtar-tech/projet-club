@@ -15,12 +15,17 @@
 require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/fonctions.php';
 require_once __DIR__ . '/includes/cartes_membres.php';
+require_once __DIR__ . '/includes/plateforme.php';
+require_once __DIR__ . '/includes/modules/etape5_presences_palmares.php';
+require_once __DIR__ . '/includes/modules/attendance_manager.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
 cslmdb_assurer_schema_cartes($mysqli);
+cslmdb_assurer_schema_phase1($mysqli);
+cslmdb_assurer_schema_attendance_manager($mysqli);
 
 // Extraire le jeton depuis ?token=... ou depuis le chemin /verification-membre/<token>
 $token = trim((string) ($_GET['token'] ?? ''));
@@ -32,6 +37,48 @@ if ($token === '') {
 }
 
 $carte = ($token !== '') ? cslmdb_verifier_carte_par_token($mysqli, $token) : null;
+
+// Détection d'un administrateur (permission 'presences') ou d'un agent de pointage connecté
+$acteur_type = '';
+$acteur_id = 0;
+if (estAdmin() && cslmdb_a_permission('presences')) {
+    $acteur_type = 'admin';
+    $acteur_id = (int) ($_SESSION['admin_id'] ?? 0);
+} elseif (estConnecte() && !empty($_SESSION['utilisateur_id'])) {
+    $acteur_type = 'agent';
+    $acteur_id = (int) $_SESSION['utilisateur_id'];
+}
+
+$reunions_ouvertes = ($carte && $acteur_type !== '')
+    ? cslmdb_attendance_reunions_ouvertes_pour_acteur($mysqli, $acteur_type, $acteur_id)
+    : [];
+$pointage_resultat = null;
+$pointage_reunion_titre = '';
+$pointage_reunion_id = 0;
+
+if ($carte && $acteur_type !== '' && !empty($reunions_ouvertes)) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'pointer_direct') {
+        if (cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+            $sid_cible = (int) ($_POST['seance_id'] ?? 0);
+            foreach ($reunions_ouvertes as $ro) {
+                if ((int) $ro['id'] === $sid_cible) {
+                    $pointage_reunion_id = $sid_cible;
+                    $pointage_reunion_titre = (string) $ro['titre'];
+                    $pointage_resultat = cslmdb_attendance_traiter_scan($mysqli, $sid_cible, $token, $acteur_type, $acteur_id, ['source_scan' => 'qr_direct']);
+                    break;
+                }
+            }
+        }
+    } elseif (count($reunions_ouvertes) === 1) {
+        // Un scan direct du QR code du badge avec la caméra du téléphone enregistre la présence sur la réunion ouverte !
+        $ro = $reunions_ouvertes[0];
+        $pointage_reunion_id = (int) $ro['id'];
+        $pointage_reunion_titre = (string) $ro['titre'];
+        $pointage_resultat = cslmdb_attendance_traiter_scan($mysqli, $pointage_reunion_id, $token, $acteur_type, $acteur_id, ['source_scan' => 'qr_direct']);
+    }
+}
+
+$existe_reunion_ouverte = ($carte && $acteur_type === '') ? cslmdb_attendance_existe_reunion_ouverte($mysqli) : false;
 
 // Statut HTTP propre (200 pour carte trouvée, 404 si identifiant introuvable)
 if (!$carte) {
@@ -141,6 +188,61 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
                 $est_valide = (bool) $carte['est_valide'];
                 $banner_cls = $est_valide ? 'is-valid' : ($carte['statut_code'] === 'EN_ATTENTE' ? 'is-pending' : 'is-invalid');
             ?>
+                <?php if ($pointage_resultat !== null):
+                    $pr_ok = !empty($pointage_resultat['ok']);
+                    $pr_dup = !empty($pointage_resultat['duplicate']);
+                    $pr_cls = $pr_ok ? 'alert-success border-success' : ($pr_dup ? 'alert-warning border-warning' : 'alert-danger border-danger');
+                    $pr_icon = $pr_ok ? 'fa-check-circle' : ($pr_dup ? 'fa-exclamation-triangle' : 'fa-times-circle');
+                    $lien_scanner = ($acteur_type === 'admin')
+                        ? '/admin/gestion-presences.php?seance=' . $pointage_reunion_id
+                        : '/pointage-agent.php?seance=' . $pointage_reunion_id . '&mode=scan';
+                ?>
+                    <div class="alert <?php echo $pr_cls; ?> border shadow-sm mb-3 p-3">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="fw-bold fs-6">
+                                    <i class="fas <?php echo $pr_icon; ?> me-2"></i><?php echo htmlspecialchars($pointage_resultat['message']); ?>
+                                </div>
+                                <div class="small mt-1">
+                                    Réunion : <strong><?php echo htmlspecialchars($pointage_reunion_titre); ?></strong>
+                                    <?php if (!empty($pointage_resultat['membre']['heure'])): ?>
+                                        · <?php echo htmlspecialchars($pointage_resultat['membre']['heure']); ?>
+                                    <?php endif; ?>
+                                    <?php if (!empty($pointage_resultat['detail'])): ?>
+                                        · <?php echo htmlspecialchars($pointage_resultat['detail']); ?>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                            <a href="<?php echo htmlspecialchars($lien_scanner); ?>" class="btn btn-sm btn-dark fw-semibold">
+                                <i class="fas fa-qrcode me-1"></i>Ouvrir le scanner continu
+                            </a>
+                        </div>
+                    </div>
+                <?php elseif (!empty($reunions_ouvertes) && count($reunions_ouvertes) > 1): ?>
+                    <div class="alert alert-info border border-info mb-3 p-3">
+                        <div class="fw-bold mb-2"><i class="fas fa-calendar-check me-2"></i>Plusieurs réunions sont ouvertes — sélectionnez celle à pointer :</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <?php foreach ($reunions_ouvertes as $ro): ?>
+                                <form method="POST" action="" class="d-inline">
+                                    <?php echo cslmdb_csrf_input(); ?>
+                                    <input type="hidden" name="action" value="pointer_direct">
+                                    <input type="hidden" name="seance_id" value="<?php echo (int) $ro['id']; ?>">
+                                    <button type="submit" class="btn btn-sm btn-info text-dark fw-bold">
+                                        <i class="fas fa-check me-1"></i>Pointer pour : <?php echo htmlspecialchars($ro['titre']); ?>
+                                    </button>
+                                </form>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php elseif ($existe_reunion_ouverte): ?>
+                    <div class="alert alert-dark border border-info border-opacity-50 text-light small mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <span><i class="fas fa-qrcode text-info me-2"></i>Une réunion est ouverte au pointage : connectez-vous pour enregistrer les présences directement au scan du badge.</span>
+                        <div class="d-flex gap-2">
+                            <a href="/connexion.php?redirect=<?php echo urlencode('verification-membre.php?token=' . $token); ?>" class="btn btn-sm btn-info text-dark fw-semibold">Connexion Agent</a>
+                            <a href="/admin/connexion.php" class="btn btn-sm btn-outline-light">Admin</a>
+                        </div>
+                    </div>
+                <?php endif; ?>
                 <div class="cslmdb-verify-card">
                     <!-- Bandeau clair de validité / invalidité -->
                     <div class="cslmdb-verify-banner <?php echo $banner_cls; ?>">

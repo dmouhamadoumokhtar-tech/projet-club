@@ -239,12 +239,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $sid = (int)($_POST['seance_id'] ?? 0);
             $actif = (int)($_POST['pointage_actif'] ?? 0);
             $statut_r = $actif ? 'ouverte' : 'suspendue';
-            $st = $mysqli->prepare("UPDATE seances_presence SET pointage_actif = ?, statut_reunion = IF(statut_reunion = 'cloturee', 'cloturee', ?) WHERE id = ?");
-            $st->bind_param('isi', $actif, $statut_r, $sid);
+            if ($actif) {
+                $st = $mysqli->prepare("UPDATE seances_presence SET pointage_actif = 1, statut_reunion = IF(statut_reunion = 'cloturee', 'cloturee', 'ouverte'), pointage_debut = IF(pointage_debut IS NOT NULL AND pointage_debut > NOW(), NOW(), pointage_debut), pointage_fin = IF(pointage_fin IS NOT NULL AND pointage_fin < NOW(), NULL, pointage_fin) WHERE id = ?");
+                $st->bind_param('i', $sid);
+            } else {
+                $st = $mysqli->prepare("UPDATE seances_presence SET pointage_actif = 0, statut_reunion = IF(statut_reunion = 'cloturee', 'cloturee', 'suspendue') WHERE id = ?");
+                $st->bind_param('i', $sid);
+            }
             $st->execute();
             $st->close();
             cslmdb_log_audit($mysqli, 'seance_pointage_toggle', 'seances_presence', $sid, "Pointage actif=$actif", 'admin', $admin_id);
-            $msg_succes = $actif ? "Pointage ouvert." : "Pointage mis en pause.";
+            $msg_succes = $actif ? "Pointage ouvert immédiatement." : "Pointage mis en pause.";
         } elseif ($action === 'cloturer_reunion') {
             $sid = (int)($_POST['seance_id'] ?? 0);
             $res_c = cslmdb_attendance_cloturer_reunion($mysqli, $sid, $admin_id);
@@ -524,22 +529,42 @@ include __DIR__ . '/../includes/header.php';
                             <div class="row g-3 align-items-start mb-4 no-print">
                                 <div class="col-md-6">
                                     <div class="p-3 rounded bg-dark bg-opacity-50 border border-info border-opacity-25">
-                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                                             <span class="small fw-bold text-info"><i class="fas fa-camera me-1"></i>Scanner Responsable</span>
-                                            <button type="button" id="btnStartScan" class="btn btn-sm btn-info text-dark fw-semibold">Démarrer caméra</button>
+                                            <div class="d-flex gap-1">
+                                                <button type="button" id="btnStartScan" class="btn btn-sm btn-info text-dark fw-semibold">Démarrer caméra</button>
+                                                <label for="adminQrFileInput" class="btn btn-sm btn-outline-info mb-0" title="Prendre ou importer une photo du badge">
+                                                    <i class="fas fa-image me-1"></i>Photo badge
+                                                </label>
+                                                <input type="file" id="adminQrFileInput" accept="image/*" capture="environment" class="d-none">
+                                            </div>
                                         </div>
                                         <div id="qr-reader" style="width:100%;"></div>
                                         <div class="input-group input-group-sm mt-2">
-                                            <input type="text" id="manualCodeInput" class="form-control bg-dark text-white border-secondary" placeholder="N° membre (CSLMDB-...) ou QR">
+                                            <input type="text" id="manualCodeInput" class="form-control bg-dark text-white border-secondary" placeholder="N° membre (CSLMDB-...) ou URL/jeton QR">
                                             <button type="button" id="btnManualScan" class="btn btn-success">Valider</button>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="col-md-6">
                                     <div id="scanResultBox" class="p-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25 h-100">
-                                        <div class="text-secondary small text-center py-4">En attente d'un scan responsable ou agent...</div>
+                                        <div class="text-secondary small text-center py-4">En attente d'un scan responsable ou agent...<br><span class="text-info">Astuce : vous pouvez aussi scanner le QR du badge directement avec l'appareil photo du téléphone (connecté admin ou agent).</span></div>
                                     </div>
                                 </div>
+                            </div>
+                        <?php elseif (!$est_cloturee): ?>
+                            <div class="alert alert-warning border-0 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 no-print">
+                                <div class="small">
+                                    <i class="fas fa-clock me-2"></i>
+                                    Le pointage est actuellement en pause ou hors créneau horaire.
+                                </div>
+                                <form method="POST" class="d-inline">
+                                    <?= cslmdb_csrf_input() ?>
+                                    <input type="hidden" name="action" value="toggle_pointage">
+                                    <input type="hidden" name="seance_id" value="<?= $seance_id_active ?>">
+                                    <input type="hidden" name="pointage_actif" value="1">
+                                    <button type="submit" class="btn btn-sm btn-dark fw-semibold">Ouvrir le pointage maintenant</button>
+                                </form>
                             </div>
                         <?php endif; ?>
 
@@ -790,18 +815,51 @@ include __DIR__ . '/../includes/header.php';
         inputManual.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); envoyerPointage(inputManual.value); inputManual.value = ''; } });
     }
     const btnStart = document.getElementById('btnStartScan');
+    let qrScanner = null;
+    const scanCfg = {
+        fps: 10,
+        qrbox: (w, h) => {
+            const s = Math.max(160, Math.floor(Math.min(w, h) * 0.72));
+            return { width: s, height: s };
+        }
+    };
     if (btnStart && window.Html5Qrcode) {
-        let qrScanner = null;
         btnStart.addEventListener('click', async () => {
             if (qrScanner) return;
             qrScanner = new Html5Qrcode('qr-reader');
             try {
-                await qrScanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, (decoded) => envoyerPointage(decoded));
+                await qrScanner.start({ facingMode: 'environment' }, scanCfg, (decoded) => envoyerPointage(decoded));
                 btnStart.textContent = 'Caméra active';
                 btnStart.disabled = true;
             } catch (e) {
-                if (resultBox) resultBox.innerHTML = '<div class="alert alert-warning small mb-0">Caméra indisponible : utilisez la saisie manuelle ci-contre.</div>';
+                try {
+                    const cams = await Html5Qrcode.getCameras();
+                    if (cams && cams.length) {
+                        const back = cams.find(c => /back|rear|environment|arrière/i.test(c.label || '')) || cams[0];
+                        await qrScanner.start(back.id, scanCfg, (decoded) => envoyerPointage(decoded));
+                        btnStart.textContent = 'Caméra active';
+                        btnStart.disabled = true;
+                        return;
+                    }
+                } catch (e2) {}
+                if (resultBox) resultBox.innerHTML = '<div class="alert alert-warning small mb-0">Caméra bloquée ou absente : utilisez « Photo badge » ou la saisie manuelle ci-contre.</div>';
                 qrScanner = null;
+            }
+        });
+    }
+    const fileInput = document.getElementById('adminQrFileInput');
+    if (fileInput && window.Html5Qrcode) {
+        fileInput.addEventListener('change', async (ev) => {
+            const f = ev.target.files && ev.target.files[0];
+            if (!f) return;
+            const fileScanner = new Html5Qrcode('qr-reader');
+            try {
+                const decoded = await fileScanner.scanFile(f, false);
+                envoyerPointage(decoded);
+            } catch (err) {
+                if (resultBox) resultBox.innerHTML = '<div class="alert alert-danger small mb-0">QR code non détecté sur cette photo. Cadrez bien le QR du badge et réessayez.</div>';
+            } finally {
+                fileInput.value = '';
             }
         });
     }

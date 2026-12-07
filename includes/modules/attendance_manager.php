@@ -140,12 +140,16 @@ function cslmdb_attendance_resoudre_carte($mysqli, $scan_input)
     }
 
     $token = '';
-    if (preg_match('/([a-f0-9]{16,64})\/?$/i', $scan_input, $m)) {
+    if (preg_match('/[?&]token=([a-f0-9]{16,64})(?:&|$)/i', $scan_input, $m)) {
+        $token = $m[1];
+    } elseif (preg_match('#/verification-membre/([a-f0-9]{16,64})/?(?:\?.*)?$#i', $scan_input, $m)) {
+        $token = $m[1];
+    } elseif (preg_match('/^([a-f0-9]{16,64})$/i', $scan_input, $m)) {
         $token = $m[1];
     }
 
     if ($token !== '') {
-        $st = $mysqli->prepare("SELECT cm.*, m.id AS membre_id, m.prenom, m.nom, m.profile_type, m.classe, m.serie, m.profession, m.photo, m.statut AS membre_statut
+        $st = $mysqli->prepare("SELECT cm.*, m.id AS membre_id, m.prenom, m.nom, m.profile_type, m.classe, m.serie, m.profession, m.photo, m.statut, m.statut AS membre_statut
                                 FROM cartes_membres cm
                                 JOIN membres m ON m.id = cm.membre_id
                                 WHERE cm.token_verification = ? LIMIT 1");
@@ -161,7 +165,7 @@ function cslmdb_attendance_resoudre_carte($mysqli, $scan_input)
     }
 
     $num = strtoupper($scan_input);
-    $st2 = $mysqli->prepare("SELECT cm.*, m.id AS membre_id, m.prenom, m.nom, m.profile_type, m.classe, m.serie, m.profession, m.photo, m.statut AS membre_statut
+    $st2 = $mysqli->prepare("SELECT cm.*, m.id AS membre_id, m.prenom, m.nom, m.profile_type, m.classe, m.serie, m.profession, m.photo, m.statut, m.statut AS membre_statut
                              FROM cartes_membres cm
                              JOIN membres m ON m.id = cm.membre_id
                              WHERE UPPER(cm.numero_membre) = ? LIMIT 1");
@@ -198,6 +202,64 @@ function cslmdb_attendance_verifier_agent($mysqli, $seance_id, $membre_id)
         }
     } catch (Throwable $e) {
         error_log('CSLMDB verify agent: ' . $e->getMessage());
+    }
+    return false;
+}
+
+function cslmdb_attendance_reunions_ouvertes_pour_acteur($mysqli, $acteur_type, $acteur_id)
+{
+    cslmdb_assurer_schema_attendance_manager($mysqli);
+    $acteur_id = (int)$acteur_id;
+    $liste = [];
+    try {
+        if ($acteur_type === 'admin') {
+            $res = $mysqli->query("SELECT * FROM seances_presence WHERE pointage_actif = 1 AND COALESCE(statut_reunion, 'ouverte') != 'cloturee' AND cloturee_at IS NULL ORDER BY date_seance DESC");
+            if ($res) {
+                while ($r = $res->fetch_assoc()) {
+                    if (cslmdb_attendance_est_pointage_ouvert($r)) {
+                        $liste[] = $r;
+                    }
+                }
+            }
+        } elseif ($acteur_type === 'agent' && $acteur_id > 0) {
+            $st = $mysqli->prepare("SELECT s.* FROM reunion_agents ra
+                                    INNER JOIN seances_presence s ON s.id = ra.seance_id
+                                    INNER JOIN membres m ON m.id = ra.membre_id
+                                    WHERE ra.membre_id = ? AND ra.statut = 'actif' AND m.statut = 'valide'
+                                      AND s.pointage_actif = 1 AND COALESCE(s.statut_reunion, 'ouverte') != 'cloturee' AND s.cloturee_at IS NULL
+                                    ORDER BY s.date_seance DESC");
+            if ($st) {
+                $st->bind_param('i', $acteur_id);
+                $st->execute();
+                $res = $st->get_result();
+                while ($r = $res->fetch_assoc()) {
+                    if (cslmdb_attendance_est_pointage_ouvert($r)) {
+                        $liste[] = $r;
+                    }
+                }
+                $st->close();
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('CSLMDB open meetings error: ' . $e->getMessage());
+    }
+    return $liste;
+}
+
+function cslmdb_attendance_existe_reunion_ouverte($mysqli)
+{
+    try {
+        cslmdb_assurer_schema_attendance_manager($mysqli);
+        $res = $mysqli->query("SELECT * FROM seances_presence WHERE pointage_actif = 1 AND COALESCE(statut_reunion, 'ouverte') != 'cloturee' AND cloturee_at IS NULL ORDER BY date_seance DESC LIMIT 10");
+        if ($res) {
+            while ($r = $res->fetch_assoc()) {
+                if (cslmdb_attendance_est_pointage_ouvert($r)) {
+                    return true;
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        return false;
     }
     return false;
 }
