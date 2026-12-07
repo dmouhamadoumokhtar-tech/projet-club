@@ -48,6 +48,8 @@ $infos_eco = [
 $competences_valides = [];
 $competences_attente = [];
 $alumni_valide = null;
+$mes_projets_eco = [];
+$mes_defis_eco = [];
 
 try {
     $stmtI = $mysqli->prepare("
@@ -83,6 +85,30 @@ try {
     $stmtA->execute();
     $alumni_valide = $stmtA->get_result()->fetch_assoc();
     $stmtA->close();
+
+    $stmtPr = $mysqli->prepare("
+        SELECT p.id, p.titre, p.domaine, p.statut_workflow, pm.role_equipe
+        FROM projet_membres pm
+        INNER JOIN projets p ON p.id = pm.projet_id
+        WHERE pm.membre_id = ? AND pm.statut = 'accepte' AND COALESCE(p.statut_validation, 'valide') = 'valide'
+        ORDER BY p.date_creation DESC
+    ");
+    $stmtPr->bind_param("i", $membre_id);
+    $stmtPr->execute();
+    $mes_projets_eco = $stmtPr->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmtPr->close();
+
+    $stmtDf = $mysqli->prepare("
+        SELECT s.nom_equipe, s.statut, s.test_verifie_admin, d.id AS defi_id, d.numero_defi, d.annee, d.titre
+        FROM defi_soumissions s
+        INNER JOIN defis_senegal d ON d.id = s.defi_id
+        WHERE s.porteur_membre_id = ?
+        ORDER BY d.annee DESC, d.numero_defi ASC
+    ");
+    $stmtDf->bind_param("i", $membre_id);
+    $stmtDf->execute();
+    $mes_defis_eco = $stmtDf->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmtDf->close();
 } catch (Throwable $e) {
     error_log('CSLMDB passeport load error: ' . $e->getMessage());
 }
@@ -197,18 +223,43 @@ require_once 'includes/header.php';
             <?php endif; ?>
         </div>
 
-        <!-- Suivi des contributions vérifiées (connecté progressivement aux modules) -->
+        <!-- Suivi des contributions vérifiées -->
         <div class="row g-3 mb-4">
             <div class="col-md-6">
                 <div class="p-3 rounded border border-secondary h-100">
-                    <h4 class="h6 text-white mb-1"><i class="fas fa-flask text-accent me-2"></i>Projets Innovation Lab</h4>
-                    <p class="small text-secondary mb-0">0 contribution enregistrée pour le moment (module Innovation Lab planifié à l'Étape 2).</p>
+                    <h4 class="h6 text-white mb-2"><i class="fas fa-flask text-accent me-2"></i>Projets Innovation Lab (<?php echo count($mes_projets_eco); ?>)</h4>
+                    <?php if (empty($mes_projets_eco)): ?>
+                        <p class="small text-secondary mb-0">Aucune participation validée dans un projet pour le moment.</p>
+                    <?php else:
+                        $wfLab = cslmdb_workflow_projet_labels();
+                    ?>
+                        <ul class="list-unstyled small mb-0 d-flex flex-column gap-1">
+                            <?php foreach ($mes_projets_eco as $mp): ?>
+                                <li>
+                                    <a href="projets.php?id=<?php echo (int) $mp['id']; ?>" class="text-accent text-decoration-none fw-bold"><?php echo e($mp['titre']); ?></a>
+                                    <span class="text-secondary">— <?php echo e($mp['role_equipe']); ?> (<?php echo e($wfLab[$mp['statut_workflow']]['label'] ?? $mp['statut_workflow']); ?>)</span>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
                 </div>
             </div>
             <div class="col-md-6">
                 <div class="p-3 rounded border border-secondary h-100">
-                    <h4 class="h6 text-white mb-1"><i class="fas fa-graduation-cap text-accent me-2"></i>Formations &amp; Présences QR</h4>
-                    <p class="small text-secondary mb-0">0 session validée pour le moment (modules Academy &amp; Présence QR planifiés aux Étapes 3 et 5).</p>
+                    <h4 class="h6 text-white mb-2"><i class="fas fa-flag text-accent me-2"></i>Défis des 12 problèmes &amp; Academy</h4>
+                    <?php if (empty($mes_defis_eco)): ?>
+                        <p class="small text-secondary mb-1">Aucune soumission enregistrée aux défis du Sénégal.</p>
+                    <?php else: ?>
+                        <ul class="list-unstyled small mb-2 d-flex flex-column gap-1">
+                            <?php foreach ($mes_defis_eco as $md): ?>
+                                <li>
+                                    <a href="defis-senegal.php?id=<?php echo (int) $md['defi_id']; ?>" class="text-accent text-decoration-none">Défi #<?php echo (int) $md['numero_defi']; ?> (<?php echo (int) $md['annee']; ?>)</a>
+                                    — Équipe <?php echo e($md['nom_equipe']); ?><?php echo !empty($md['test_verifie_admin']) ? ' • Test vérifié' : ''; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                    <div class="small text-muted">Formations Academy &amp; Présences QR : planifiées aux Étapes 3 et 5.</div>
                 </div>
             </div>
         </div>

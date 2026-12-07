@@ -11,6 +11,7 @@ require_once __DIR__ . '/stockage.php';
 require_once __DIR__ . '/cartes_membres.php';
 require_once __DIR__ . '/modules/rate_limit.php';
 require_once __DIR__ . '/modules/notifications.php';
+require_once __DIR__ . '/modules/innovation_lab.php';
 
 if (!function_exists('cslmdb_assurer_schema_phase1')) {
 
@@ -344,6 +345,8 @@ if (!function_exists('cslmdb_assurer_schema_phase1')) {
                 error_log('CSLMDB etape1 DDL error: ' . $e->getMessage());
             }
         }
+
+        cslmdb_assurer_schema_etape2($mysqli);
     }
 
     /**

@@ -320,3 +320,67 @@ CREATE TABLE IF NOT EXISTS rapports_annuels (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_rapports_annee (annee_academique, publie)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Tables Étape 2 (Innovation Lab, Équipes & 12 Problèmes du Sénégal)
+CREATE TABLE IF NOT EXISTS projet_membres (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  projet_id INT NOT NULL,
+  membre_id INT NOT NULL,
+  role_equipe VARCHAR(80) NOT NULL DEFAULT 'Contributeur',
+  motivation TEXT DEFAULT NULL,
+  competences_apportees VARCHAR(255) DEFAULT NULL,
+  statut ENUM('candidat','accepte','refuse') NOT NULL DEFAULT 'candidat',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_pm (projet_id, membre_id),
+  KEY idx_pm_membre (membre_id, statut)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS projet_etapes (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  projet_id INT NOT NULL,
+  auteur_membre_id INT DEFAULT NULL,
+  titre VARCHAR(160) NOT NULL,
+  type_etape ENUM('etude','prototype','test','document','demonstration','bilan') NOT NULL DEFAULT 'etude',
+  contenu TEXT NOT NULL,
+  date_etape DATE NOT NULL,
+  media_url VARCHAR(500) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_pe_projet (projet_id, date_etape)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS defis_senegal (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  annee INT NOT NULL,
+  numero_defi TINYINT NOT NULL DEFAULT 1,
+  titre VARCHAR(180) NOT NULL,
+  source_acteur VARCHAR(160) DEFAULT NULL,
+  domaine VARCHAR(80) NOT NULL,
+  contexte TEXT NOT NULL,
+  description TEXT NOT NULL,
+  criteres TEXT DEFAULT NULL,
+  ressources_url VARCHAR(500) DEFAULT NULL,
+  date_limite DATE DEFAULT NULL,
+  statut ENUM('ouvert','en_cours','evaluation','cloture','archive') NOT NULL DEFAULT 'ouvert',
+  bilan TEXT DEFAULT NULL,
+  publie TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_defis_annee (annee, numero_defi)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS defi_soumissions (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  defi_id INT NOT NULL,
+  projet_id INT DEFAULT NULL,
+  nom_equipe VARCHAR(120) NOT NULL,
+  porteur_membre_id INT NOT NULL,
+  membres_equipe TEXT DEFAULT NULL,
+  proposition TEXT NOT NULL,
+  prototype_url VARCHAR(500) DEFAULT NULL,
+  preuve_test_url VARCHAR(500) DEFAULT NULL,
+  preuve_test_resume TEXT DEFAULT NULL,
+  test_verifie_admin TINYINT(1) NOT NULL DEFAULT 0,
+  statut ENUM('soumis','retenu','prototype','teste_verifie','finaliste','refuse') NOT NULL DEFAULT 'soumis',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_ds_defi (defi_id, statut),
+  KEY idx_ds_porteur (porteur_membre_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

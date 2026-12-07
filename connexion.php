@@ -12,8 +12,8 @@ session_start();
 
 $redirect_demande = trim((string) ($_POST['redirect'] ?? $_GET['redirect'] ?? ''));
 $redirect_valide = '';
-if (in_array($redirect_demande, ['annuaire.php', 'mon-espace.php', 'organisation.php', 'passeport-scientifique.php'], true)
-    || preg_match('/^commission\.php\?slug=[a-z0-9-]+$/i', $redirect_demande)) {
+if (in_array($redirect_demande, ['annuaire.php', 'mon-espace.php', 'organisation.php', 'passeport-scientifique.php', 'equipes.php', 'defis-senegal.php', 'projets.php'], true)
+    || preg_match('/^(commission|projets|defis-senegal)\.php\?(slug|id)=[a-z0-9-]+$/i', $redirect_demande)) {
     $redirect_valide = $redirect_demande;
 }
 

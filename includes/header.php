@@ -90,6 +90,9 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('projets')): ?>
                         <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-projets', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-projets.php">Projets</a></li>
                     <?php endif; ?>
+                    <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('defis')): ?>
+                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-defis', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-defis.php">12 Défis</a></li>
+                    <?php endif; ?>
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('galerie')): ?>
                         <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-galerie', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-galerie.php">Galerie</a></li>
                     <?php endif; ?>
@@ -127,7 +130,10 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
                 </button>
 
                 <div class="collapse navbar-collapse" id="navbarMain">
-                    <?php $leClubActif = in_array($page_active, ['a-propos', 'annuaire', 'alumni', 'organisation', 'commission'], true); ?>
+                    <?php
+                    $leClubActif = in_array($page_active, ['a-propos', 'annuaire', 'alumni', 'organisation', 'commission'], true);
+                    $innovActif  = in_array($page_active, ['projets', 'defis-senegal', 'equipes'], true);
+                    ?>
                     <ul class="navbar-nav mx-auto mb-2 mb-lg-0 nav-pills-glass">
                         <li class="nav-item">
                             <a class="nav-link <?php echo getClasseActive('index', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>index.php">Accueil</a>
@@ -143,8 +149,15 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
                                 <li><a class="dropdown-item <?php echo ($page_active === 'organisation' || $page_active === 'commission') ? 'active' : ''; ?>" href="<?php echo $prefixe_chemin; ?>organisation.php"><i class="fas fa-sitemap me-2 text-accent"></i>Organisation &amp; Commissions</a></li>
                             </ul>
                         </li>
-                        <li class="nav-item">
-                            <a class="nav-link <?php echo getClasseActive('projets', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>projets.php">Projets</a>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle <?php echo $innovActif ? 'active' : ''; ?>" href="#" id="navInnovDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                Innovation
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-glass" aria-labelledby="navInnovDropdown">
+                                <li><a class="dropdown-item <?php echo getClasseActive('projets', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>projets.php"><i class="fas fa-flask me-2 text-accent"></i>Innovation Lab (Projets)</a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('defis-senegal', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>defis-senegal.php"><i class="fas fa-flag me-2 text-accent"></i>12 Problèmes du Sénégal</a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('equipes', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>equipes.php"><i class="fas fa-users me-2 text-accent"></i>Binômes &amp; Équipes<?php if (!estConnecte()): ?> <i class="fas fa-lock ms-1 small opacity-75"></i><?php endif; ?></a></li>
+                            </ul>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link <?php echo getClasseActive('galerie', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>galerie.php">Galerie</a>

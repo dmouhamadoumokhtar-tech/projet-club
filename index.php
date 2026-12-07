@@ -22,11 +22,11 @@ $stats_eco = [
 
 try {
     $stats_eco['membres_actifs'] = (int) $mysqli->query("SELECT COUNT(*) FROM membres WHERE statut = 'valide' AND COALESCE(est_alumni, 0) = 0")->fetch_row()[0];
-    $stats_eco['projets']        = (int) $mysqli->query("SELECT COUNT(*) FROM projets")->fetch_row()[0];
+    $stats_eco['projets']        = (int) $mysqli->query("SELECT COUNT(*) FROM projets WHERE COALESCE(statut_validation, 'valide') = 'valide'")->fetch_row()[0];
     $stats_eco['commissions']    = (int) $mysqli->query("SELECT COUNT(*) FROM commissions WHERE actif = 1")->fetch_row()[0];
     $stats_eco['alumni']         = (int) $mysqli->query("SELECT COUNT(*) FROM alumni_profiles WHERE statut = 'valide'")->fetch_row()[0];
 
-    $stmtP = $mysqli->prepare("SELECT id, titre, description, date_creation FROM projets ORDER BY date_creation DESC LIMIT 3");
+    $stmtP = $mysqli->prepare("SELECT id, titre, domaine, statut_workflow, problematique, description, date_creation FROM projets WHERE COALESCE(statut_validation, 'valide') = 'valide' ORDER BY mis_en_avant DESC, date_creation DESC LIMIT 3");
     $stmtP->execute();
     $projets = $stmtP->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmtP->close();
@@ -75,10 +75,10 @@ require_once 'includes/header.php';
                 </a>
             <?php endif; ?>
             <a href="projets.php" class="btn btn-glass px-4 py-3 rounded-pill">
-                <i class="fas fa-flask me-2"></i>Projets scientifiques
+                <i class="fas fa-flask me-2"></i>Innovation Lab
             </a>
-            <a href="a-propos.php" class="btn btn-glass px-4 py-3 rounded-pill">
-                <i class="fas fa-compass me-2"></i>Vision 2030
+            <a href="defis-senegal.php" class="btn btn-glass px-4 py-3 rounded-pill">
+                <i class="fas fa-flag me-2"></i>12 Défis du Sénégal
             </a>
         </div>
     </div>
@@ -188,16 +188,21 @@ require_once 'includes/header.php';
 
     <?php if (count($projets) > 0): ?>
         <div class="row g-4">
-            <?php foreach ($projets as $projet): ?>
+            <?php
+            $wfLabelsIdx = cslmdb_workflow_projet_labels();
+            foreach ($projets as $projet):
+                $wfIdx = $wfLabelsIdx[$projet['statut_workflow'] ?? 'developpement'] ?? $wfLabelsIdx['developpement'];
+            ?>
                 <div class="col-md-4">
                     <div class="card-glass h-100 p-0 overflow-hidden group-hover-effect">
                         <div class="card-body p-4 d-flex flex-column">
-                            <div class="text-accent mb-3 text-mono small">
-                                <i class="fas fa-calendar-alt me-1"></i><?php echo formaterDate($projet['date_creation']); ?>
+                            <div class="d-flex flex-wrap gap-1 mb-2">
+                                <span class="badge bg-dark border border-info text-accent"><?php echo e($projet['domaine'] ?? 'Programmation'); ?></span>
+                                <span class="badge bg-<?php echo e($wfIdx['badge']); ?>"><?php echo e($wfIdx['label']); ?></span>
                             </div>
                             <h3 class="h4 card-title text-white"><?php echo e($projet['titre']); ?></h3>
                             <p class="text-secondary flex-grow-1">
-                                <?php echo e(tronquerTexte($projet['description'], 120)); ?>
+                                <?php echo e(tronquerTexte($projet['problematique'] ?: $projet['description'], 120)); ?>
                             </p>
                             <a href="projets.php?id=<?php echo (int) $projet['id']; ?>" class="text-accent mt-3 d-inline-block text-decoration-none fw-semibold">
                                 En savoir plus <i class="fas fa-chevron-right small ms-1"></i>
