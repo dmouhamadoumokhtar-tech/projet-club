@@ -510,9 +510,6 @@ require_once 'includes/header.php';
                     <i class="fas fa-sign-in-alt me-2"></i>Se connecter pour proposer un projet
                 </a>
             <?php endif; ?>
-            <a href="defis-senegal.php" class="btn btn-glass rounded-pill px-4">
-                <i class="fas fa-flag me-2"></i>Défi des 12 problèmes du Sénégal
-            </a>
         </div>
     </div>
 

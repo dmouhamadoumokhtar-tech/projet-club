@@ -71,8 +71,7 @@ include __DIR__ . '/includes/header.php';
             </p>
         </div>
         <div class="col-lg-4 text-lg-end">
-            <a href="challenges.php" class="btn btn-outline-warning me-2"><i class="fas fa-trophy me-1"></i>Challenges</a>
-            <a href="impact.php" class="btn btn-outline-info"><i class="fas fa-chart-line me-1"></i>Impact 2030</a>
+            <a href="challenges.php" class="btn btn-outline-warning"><i class="fas fa-trophy me-1"></i>Challenges</a>
         </div>
     </div>
 

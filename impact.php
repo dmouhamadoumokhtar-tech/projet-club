@@ -19,6 +19,9 @@ cslmdb_assurer_schema_etape6($mysqli);
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+if (!estAdmin()) {
+    rediriger('admin/connexion.php');
+}
 
 function cslmdb_compter_table_impact($mysqli, $sql)
 {

@@ -12,6 +12,10 @@ require_once 'includes/plateforme.php';
 cslmdb_assurer_schema_phase1($mysqli);
 session_start();
 
+if (!estAdmin()) {
+    rediriger('projets.php');
+}
+
 $membre_connecte_id = (!estAdmin() && estConnecte() && !empty($_SESSION['utilisateur_id'])) ? (int) $_SESSION['utilisateur_id'] : 0;
 $csrf_token         = cslmdb_csrf_token();
 

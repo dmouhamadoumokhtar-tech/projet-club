@@ -308,6 +308,13 @@ require_once '../includes/header.php';
                 </a>
             </div>
             <?php endif; ?>
+            <?php if (cslmdb_a_permission('dashboard')): ?>
+            <div class="col-md-4 mb-2">
+                <a href="../impact.php" class="btn btn-outline-info d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-chart-line"></i> Observatoire Impact (Admin)
+                </a>
+            </div>
+            <?php endif; ?>
             <?php if ($nombre_candidatures_attente > 0): ?>
                 <div class="col-md-6 mb-2">
                     <a href="gestion-membres.php?tab=attente" class="btn btn-success d-flex align-items-center justify-content-center gap-2 w-100 py-3">

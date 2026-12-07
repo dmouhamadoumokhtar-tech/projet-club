@@ -167,7 +167,7 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
                 <div class="collapse navbar-collapse" id="navbarMain">
                     <?php
                     $leClubActif    = in_array($page_active, ['a-propos', 'annuaire', 'alumni', 'organisation', 'commission', 'galerie', 'informations'], true);
-                    $innovActif     = in_array($page_active, ['projets', 'defis-senegal', 'equipes', 'impact', 'palmares'], true);
+                    $innovActif     = in_array($page_active, ['projets', 'equipes', 'palmares'], true);
                     $apprendreActif = in_array($page_active, ['academy', 'challenges', 'agenda', 'bibliotheque'], true);
                     $commActif      = in_array($page_active, ['forum', 'mentorat', 'media', 'partenaires', 'contact'], true);
                     ?>
@@ -195,11 +195,9 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
                             </a>
                             <ul class="dropdown-menu dropdown-menu-glass" aria-labelledby="navInnovDropdown">
                                 <li><a class="dropdown-item <?php echo getClasseActive('projets', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>projets.php"><i class="fas fa-flask me-2 text-accent"></i>Innovation Lab (Projets)</a></li>
-                                <li><a class="dropdown-item <?php echo getClasseActive('defis-senegal', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>defis-senegal.php"><i class="fas fa-flag me-2 text-accent"></i>12 Problèmes du Sénégal</a></li>
                                 <li><a class="dropdown-item <?php echo getClasseActive('equipes', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>equipes.php"><i class="fas fa-users me-2 text-accent"></i>Binômes &amp; Équipes<?php if (!estConnecte()): ?> <i class="fas fa-lock ms-1 small opacity-75"></i><?php endif; ?></a></li>
                                 <li><hr class="dropdown-divider border-secondary opacity-25"></li>
                                 <li><a class="dropdown-item <?php echo getClasseActive('palmares', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>palmares.php"><i class="fas fa-medal me-2 text-warning"></i>Palmarès &amp; Distinctions</a></li>
-                                <li><a class="dropdown-item <?php echo getClasseActive('impact', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>impact.php"><i class="fas fa-chart-line me-2 text-accent"></i>Observatoire Impact 2030</a></li>
                             </ul>
                         </li>
                         <li class="nav-item dropdown">

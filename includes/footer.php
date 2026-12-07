@@ -21,7 +21,6 @@ $footer_prefixe = (strpos((string) ($_SERVER['PHP_SELF'] ?? ''), 'admin/') !== f
                                 <li><a href="<?php echo $footer_prefixe; ?>alumni.php" class="text-muted text-decoration-none">Nos Alumni &amp; Histoire</a></li>
                                 <li><a href="<?php echo $footer_prefixe; ?>organisation.php" class="text-muted text-decoration-none">Organisation &amp; Commissions</a></li>
                                 <li><a href="<?php echo $footer_prefixe; ?>projets.php" class="text-muted text-decoration-none">Innovation Lab</a></li>
-                                <li><a href="<?php echo $footer_prefixe; ?>defis-senegal.php" class="text-muted text-decoration-none">12 Problèmes du Sénégal</a></li>
                                 <li><a href="<?php echo $footer_prefixe; ?>palmares.php" class="text-muted text-decoration-none">Palmarès &amp; Distinctions</a></li>
                             </ul>
                         </div>
@@ -32,7 +31,6 @@ $footer_prefixe = (strpos((string) ($_SERVER['PHP_SELF'] ?? ''), 'admin/') !== f
                                 <li><a href="<?php echo $footer_prefixe; ?>agenda.php" class="text-muted text-decoration-none">Agenda &amp; Événements</a></li>
                                 <li><a href="<?php echo $footer_prefixe; ?>forum.php" class="text-muted text-decoration-none">Forum scientifique</a></li>
                                 <li><a href="<?php echo $footer_prefixe; ?>bibliotheque.php" class="text-muted text-decoration-none">Bibliothèque</a></li>
-                                <li><a href="<?php echo $footer_prefixe; ?>impact.php" class="text-muted text-decoration-none">Observatoire Impact</a></li>
                                 <li><a href="<?php echo $footer_prefixe; ?>partenaires.php" class="text-muted text-decoration-none">Réseau &amp; Partenaires</a></li>
                             </ul>
                         </div>

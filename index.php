@@ -77,44 +77,11 @@ require_once 'includes/header.php';
             <a href="projets.php" class="btn btn-glass px-4 py-3 rounded-pill">
                 <i class="fas fa-flask me-2"></i>Innovation Lab
             </a>
-            <a href="defis-senegal.php" class="btn btn-glass px-4 py-3 rounded-pill">
-                <i class="fas fa-flag me-2"></i>12 Défis du Sénégal
-            </a>
         </div>
     </div>
 </section>
 
-<!-- 2. INDICATEURS RÉELS DE L'ÉCOSYSTÈME -->
-<div class="container" style="margin-top: -70px; position: relative; z-index: 10;">
-    <div class="row g-3 g-md-4">
-        <div class="col-6 col-lg-3">
-            <div class="ecosystem-stat-card h-100">
-                <div class="ecosystem-stat-val"><?php echo (int) $stats_eco['membres_actifs']; ?></div>
-                <div class="small text-secondary text-uppercase mt-1">Membres actifs validés</div>
-            </div>
-        </div>
-        <div class="col-6 col-lg-3">
-            <div class="ecosystem-stat-card h-100">
-                <div class="ecosystem-stat-val"><?php echo (int) $stats_eco['projets']; ?></div>
-                <div class="small text-secondary text-uppercase mt-1">Projets scientifiques</div>
-            </div>
-        </div>
-        <div class="col-6 col-lg-3">
-            <div class="ecosystem-stat-card h-100">
-                <div class="ecosystem-stat-val"><?php echo (int) $stats_eco['commissions']; ?></div>
-                <div class="small text-secondary text-uppercase mt-1">Pôles &amp; Commissions</div>
-            </div>
-        </div>
-        <div class="col-6 col-lg-3">
-            <div class="ecosystem-stat-card h-100">
-                <div class="ecosystem-stat-val"><?php echo (int) $stats_eco['alumni']; ?></div>
-                <div class="small text-secondary text-uppercase mt-1">Alumni validés</div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- 3. PILIERS OPÉRATIONNELS DE L'ÉCOSYSTÈME -->
+<!-- 2. PILIERS OPÉRATIONNELS DE L'ÉCOSYSTÈME -->
 <section class="container" style="margin-top: 85px;">
     <div class="text-center mb-5">
         <span class="text-mono text-accent small">ARCHITECTURE DE LA PLATEFORME</span>
@@ -271,9 +238,6 @@ require_once 'includes/header.php';
                 </a>
                 <a href="academy.php" class="btn btn-glass btn-lg px-4 rounded-pill">
                     <i class="fas fa-graduation-cap me-2"></i>CSLMDB Academy
-                </a>
-                <a href="impact.php" class="btn btn-glass btn-lg px-4 rounded-pill">
-                    <i class="fas fa-chart-line me-2"></i>Observatoire Impact 2030
                 </a>
                 <a href="partenaires.php" class="btn btn-glass btn-lg px-4 rounded-pill">
                     <i class="fas fa-handshake me-2"></i>Rejoindre le Réseau
