@@ -5,8 +5,10 @@
 
 require_once 'includes/db.php';
 require_once 'includes/fonctions.php';
+require_once 'includes/plateforme.php';
 require_once 'includes/config_mail.php';
 
+cslmdb_assurer_schema_phase1($mysqli);
 session_start();
 
 $nom = '';
@@ -30,6 +32,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
         $erreurs['general'] = "Jeton de sécurité expiré. Veuillez réessayer.";
+    } elseif (!($rl = cslmdb_rate_limit_check($mysqli, 'contact', '', 5, 900))['ok']) {
+        $erreurs['general'] = "Trop de messages envoyés. Veuillez patienter " . (int) ceil($rl['retry_after'] / 60) . " minute(s).";
     }
     if ($nom === '') {
         $erreurs['nom'] = "Le nom est obligatoire.";

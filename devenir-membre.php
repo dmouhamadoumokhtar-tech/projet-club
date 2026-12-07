@@ -7,8 +7,9 @@
 require_once 'includes/db.php';
 require_once 'includes/fonctions.php';
 require_once 'includes/cartes_membres.php';
+require_once 'includes/plateforme.php';
 
-cslmdb_assurer_schema_cartes($mysqli);
+cslmdb_assurer_schema_phase1($mysqli);
 
 session_start();
 
@@ -38,6 +39,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
         $erreurs['general'] = "Jeton de sécurité expiré. Veuillez recharger la page et réessayer.";
+    } elseif (!($rl = cslmdb_rate_limit_check($mysqli, 'inscription', '', 6, 1800))['ok']) {
+        $erreurs['general'] = "Trop de tentatives d'inscription depuis cette connexion. Veuillez patienter " . (int) ceil($rl['retry_after'] / 60) . " minute(s).";
     }
 
     if (!in_array($profile_type, $profils_autorises, true)) {

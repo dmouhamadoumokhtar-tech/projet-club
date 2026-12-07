@@ -22,7 +22,16 @@ if (!function_exists('getClasseActive')) {
 $isAdmin = estAdmin();
 $dansAdmin = (strpos((string) ($_SERVER['PHP_SELF'] ?? ''), 'admin/') !== false);
 $prefixe_chemin = $dansAdmin ? '../' : '';
-$css_version = '20261206b';
+$css_version = '20261207a';
+$nb_notifs_header = 0;
+if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($mysqli)) {
+    if (!function_exists('cslmdb_compter_notifications_non_lues') && file_exists(__DIR__ . '/modules/notifications.php')) {
+        require_once __DIR__ . '/modules/notifications.php';
+    }
+    if (function_exists('cslmdb_compter_notifications_non_lues')) {
+        $nb_notifs_header = cslmdb_compter_notifications_non_lues($mysqli, 'membre', (int) $_SESSION['utilisateur_id']);
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -90,6 +99,9 @@ $css_version = '20261206b';
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('messages')): ?>
                         <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-messages', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-messages.php">Messages</a></li>
                     <?php endif; ?>
+                    <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('roles') || cslmdb_a_permission('audit') || cslmdb_a_permission('membres')): ?>
+                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-roles', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-roles.php">Rôles &amp; Audit</a></li>
+                    <?php endif; ?>
                     <li class="nav-item"><a class="nav-link text-info" href="<?php echo $prefixe_chemin; ?>index.php" title="Voir le site public"><i class="fas fa-globe"></i></a></li>
                     <li class="nav-item"><a class="nav-link text-danger" href="<?php echo $prefixe_chemin; ?>admin/deconnexion.php" title="Déconnexion"><i class="fas fa-power-off"></i></a></li>
                 </ul>
@@ -115,7 +127,7 @@ $css_version = '20261206b';
                 </button>
 
                 <div class="collapse navbar-collapse" id="navbarMain">
-                    <?php $leClubActif = in_array($page_active, ['annuaire', 'alumni', 'organisation', 'commission'], true); ?>
+                    <?php $leClubActif = in_array($page_active, ['a-propos', 'annuaire', 'alumni', 'organisation', 'commission'], true); ?>
                     <ul class="navbar-nav mx-auto mb-2 mb-lg-0 nav-pills-glass">
                         <li class="nav-item">
                             <a class="nav-link <?php echo getClasseActive('index', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>index.php">Accueil</a>
@@ -125,6 +137,7 @@ $css_version = '20261206b';
                                 Le Club
                             </a>
                             <ul class="dropdown-menu dropdown-menu-glass" aria-labelledby="navClubDropdown">
+                                <li><a class="dropdown-item <?php echo getClasseActive('a-propos', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>a-propos.php"><i class="fas fa-compass me-2 text-accent"></i>À propos &amp; Vision 2030</a></li>
                                 <li><a class="dropdown-item <?php echo getClasseActive('annuaire', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>annuaire.php"><i class="fas fa-address-book me-2 text-accent"></i>Annuaire des membres<?php if (!estConnecte()): ?> <i class="fas fa-lock ms-1 small opacity-75"></i><?php endif; ?></a></li>
                                 <li><a class="dropdown-item <?php echo getClasseActive('alumni', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>alumni.php"><i class="fas fa-user-graduate me-2 text-accent"></i>Nos Alumni &amp; Histoire</a></li>
                                 <li><a class="dropdown-item <?php echo ($page_active === 'organisation' || $page_active === 'commission') ? 'active' : ''; ?>" href="<?php echo $prefixe_chemin; ?>organisation.php"><i class="fas fa-sitemap me-2 text-accent"></i>Organisation &amp; Commissions</a></li>
@@ -154,6 +167,15 @@ $css_version = '20261206b';
                                     <i class="fas fa-sign-out-alt"></i>
                                 </a>
                             <?php else: ?>
+                                <a href="<?php echo $prefixe_chemin; ?>mon-espace.php?tab=notifications" class="btn btn-sm btn-glass position-relative" title="Notifications">
+                                    <i class="fas fa-bell"></i>
+                                    <?php if ($nb_notifs_header > 0): ?>
+                                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger notif-badge-dot"><?php echo (int) $nb_notifs_header; ?></span>
+                                    <?php endif; ?>
+                                </a>
+                                <a href="<?php echo $prefixe_chemin; ?>passeport-scientifique.php" class="btn btn-sm btn-glass d-none d-xl-inline-flex align-items-center" title="Mon passeport scientifique">
+                                    <i class="fas fa-passport me-1 text-accent"></i>Passeport
+                                </a>
                                 <a href="<?php echo $prefixe_chemin; ?>mon-espace.php" class="btn btn-sm btn-glass">
                                     <i class="fas fa-user-astronaut me-1"></i>Espace
                                 </a>

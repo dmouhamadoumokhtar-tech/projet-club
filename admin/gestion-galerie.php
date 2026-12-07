@@ -9,16 +9,13 @@
 require_once '../includes/db.php';
 require_once '../includes/stockage.php';
 require_once '../includes/fonctions.php';
+require_once '../includes/plateforme.php';
 
+cslmdb_assurer_schema_phase1($mysqli);
 // Démarrer la session
 session_start();
 
-// Vérifier si l'utilisateur est connecté et est un administrateur
-if (!estAdmin()) {
-    $_SESSION['message'] = "Vous devez être connecté en tant qu'administrateur pour accéder à cette page.";
-    $_SESSION['type_message'] = "error";
-    rediriger('connexion.php');
-}
+cslmdb_exiger_permission('galerie');
 
 // Traitement POST sécurisé de la suppression d'une image/vidéo
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'supprimer') {
@@ -42,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'suppr
                 $stmt->execute();
 
                 supprimer_media("../uploads/galerie/" . basename($image['fichier']), $image['fichier']);
+                cslmdb_log_audit($mysqli, 'galerie_supprimer', 'galerie', $id, '');
                 $_SESSION['message'] = "Le média a été supprimé avec succès.";
                 $_SESSION['type_message'] = "success";
             }
@@ -132,6 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ajout
             }
 
             if ($fichiers_uploades > 0 && empty($erreurs_upload)) {
+                cslmdb_log_audit($mysqli, 'galerie_ajouter', 'galerie', null, "count=$fichiers_uploades");
                 $_SESSION['message'] = "$fichiers_uploades média(s) ajouté(s) avec succès.";
                 $_SESSION['type_message'] = "success";
             } elseif ($fichiers_uploades > 0) {
@@ -174,6 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_categorie'])) 
                 $stmt = $mysqli->prepare("INSERT INTO categories_galerie (nom) VALUES (?)");
                 $stmt->bind_param("s", $nom);
                 $stmt->execute();
+                cslmdb_log_audit($mysqli, 'galerie_cat_ajouter', 'categories_galerie', null, $nom);
                 $_SESSION['message'] = "La catégorie a été ajoutée avec succès.";
                 $_SESSION['type_message'] = "success";
                 break;
@@ -187,6 +187,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_categorie'])) 
                 $stmt = $mysqli->prepare("UPDATE categories_galerie SET nom = ? WHERE id = ?");
                 $stmt->bind_param("si", $nom, $id);
                 $stmt->execute();
+                cslmdb_log_audit($mysqli, 'galerie_cat_modifier', 'categories_galerie', $id, $nom);
                 $_SESSION['message'] = "La catégorie a été modifiée avec succès.";
                 $_SESSION['type_message'] = "success";
                 break;
@@ -220,6 +221,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_categorie'])) 
                     supprimer_media("../uploads/galerie/" . basename($image['fichier']), $image['fichier']);
                 }
 
+                cslmdb_log_audit($mysqli, 'galerie_cat_supprimer', 'categories_galerie', $id, '');
                 $_SESSION['message'] = "La catégorie et ses médias ont été supprimés avec succès.";
                 $_SESSION['type_message'] = "success";
                 break;

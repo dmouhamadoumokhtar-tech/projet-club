@@ -5,14 +5,12 @@
 
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
+require_once '../includes/plateforme.php';
 
+cslmdb_assurer_schema_phase1($mysqli);
 session_start();
 
-if (!estAdmin()) {
-    $_SESSION['message'] = "Vous devez être connecté en tant qu'administrateur pour accéder à cette page.";
-    $_SESSION['type_message'] = "error";
-    rediriger('connexion.php');
-}
+cslmdb_exiger_permission('projets');
 
 $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 if ($id <= 0) {
@@ -65,6 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->bind_param("ssi", $titre, $description, $id);
             $stmt->execute();
 
+            cslmdb_log_audit($mysqli, 'projet_modifier', 'projets', $id, $titre);
             $_SESSION['message'] = "Le projet a été mis à jour avec succès.";
             $_SESSION['type_message'] = "success";
             rediriger('gestion-projets.php');

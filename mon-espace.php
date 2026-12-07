@@ -319,10 +319,125 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['enregistrer_profil_al
     }
 }
 
+// 5. Profil scientifique & préférences de notifications
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['maj_profil_scientifique'])) {
+    $onglet_force = 'competences';
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $error = "Jeton de sécurité expiré. Veuillez réessayer.";
+    } else {
+        $bio            = trim((string) ($_POST['bio'] ?? ''));
+        $domaines_val   = cslmdb_domaines_scientifiques();
+        $domaines_chois = isset($_POST['domaines_interet']) && is_array($_POST['domaines_interet'])
+            ? array_values(array_intersect($_POST['domaines_interet'], $domaines_val))
+            : [];
+        $domaines_str   = mb_substr(implode(', ', $domaines_chois), 0, 255, 'UTF-8');
+        $dispo          = nettoyer($_POST['disponibilite'] ?? '');
+        $portfolio      = trim((string) ($_POST['lien_portfolio'] ?? ''));
+        $n_internes     = isset($_POST['notif_internes']) ? 1 : 0;
+        $n_email        = isset($_POST['notif_email']) ? 1 : 0;
+
+        if ($portfolio !== '' && !preg_match('#^https?://#i', $portfolio)) {
+            $error = "Le lien portfolio doit commencer par http:// ou https://.";
+        } else {
+            $portBdd = ($portfolio !== '') ? substr($portfolio, 0, 255) : null;
+            $dispoBdd = ($dispo !== '') ? mb_substr($dispo, 0, 120, 'UTF-8') : null;
+            $bioBdd = ($bio !== '') ? mb_substr($bio, 0, 1200, 'UTF-8') : null;
+            $domBdd = ($domaines_str !== '') ? $domaines_str : null;
+            $stmtProf = $mysqli->prepare("
+                UPDATE membres
+                SET bio = ?, domaines_interet = ?, disponibilite = ?, lien_portfolio = ?, notif_internes = ?, notif_email = ?
+                WHERE id = ?
+            ");
+            $stmtProf->bind_param("ssssiii", $bioBdd, $domBdd, $dispoBdd, $portBdd, $n_internes, $n_email, $utilisateur_id);
+            if ($stmtProf->execute()) {
+                $success = "Votre profil scientifique et vos préférences de notification ont été enregistrés.";
+            } else {
+                $error = "Impossible de mettre à jour votre profil scientifique.";
+            }
+            $stmtProf->close();
+        }
+    }
+}
+
+// 6. Déclarer ou supprimer une compétence scientifique
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajouter_competence'])) {
+    $onglet_force = 'competences';
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $error = "Jeton de sécurité expiré. Veuillez réessayer.";
+    } else {
+        $domaines_val = cslmdb_domaines_scientifiques();
+        $niveaux_val  = array_keys(cslmdb_niveaux_competence());
+        $domaine      = trim((string) ($_POST['comp_domaine'] ?? ''));
+        $competence   = nettoyer($_POST['comp_nom'] ?? '');
+        $niveau       = in_array($_POST['comp_niveau'] ?? '', $niveaux_val, true) ? $_POST['comp_niveau'] : 'intermediaire';
+        $peut_mentor  = isset($_POST['comp_peut_mentorer']) ? 1 : 0;
+
+        if (!in_array($domaine, $domaines_val, true)) {
+            $error = "Veuillez choisir un domaine scientifique valide.";
+        } elseif ($competence === '' || mb_strlen($competence, 'UTF-8') < 2 || mb_strlen($competence, 'UTF-8') > 120) {
+            $error = "Veuillez saisir une compétence (2 à 120 caractères).";
+        } else {
+            $stmtComp = $mysqli->prepare("
+                INSERT INTO membre_competences (membre_id, domaine, competence, niveau, peut_mentorer, statut_validation)
+                VALUES (?, ?, ?, ?, ?, 'en_attente')
+            ");
+            $stmtComp->bind_param("isssi", $utilisateur_id, $domaine, $competence, $niveau, $peut_mentor);
+            if ($stmtComp->execute()) {
+                $cid = (int) $stmtComp->insert_id;
+                cslmdb_log_audit($mysqli, 'competence_soumise', 'membre_competences', $cid, "$domaine - $competence", 'membre', $utilisateur_id);
+                cslmdb_notifier_admins_par_permission(
+                    $mysqli,
+                    'membres',
+                    'competence',
+                    'Nouvelle compétence à valider',
+                    "Un membre a soumis la compétence \"$competence\" ($domaine).",
+                    'gestion-roles.php?tab=competences'
+                );
+                $success = "Compétence ajoutée et transmise à l'administration pour validation.";
+            } else {
+                $error = "Impossible d'enregistrer cette compétence.";
+            }
+            $stmtComp->close();
+        }
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['supprimer_competence'])) {
+    $onglet_force = 'competences';
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $error = "Jeton de sécurité expiré.";
+    } else {
+        $cid = (int) ($_POST['comp_id'] ?? 0);
+        if ($cid > 0) {
+            $stmtDelC = $mysqli->prepare("DELETE FROM membre_competences WHERE id = ? AND membre_id = ?");
+            $stmtDelC->bind_param("ii", $cid, $utilisateur_id);
+            $stmtDelC->execute();
+            $stmtDelC->close();
+            $success = "Compétence retirée de votre profil.";
+        }
+    }
+}
+
+// 7. Notifications internes
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['marquer_notif_lue'])) {
+    $onglet_force = 'notifications';
+    if (cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        cslmdb_marquer_notifications_lues($mysqli, 'membre', $utilisateur_id, (int) ($_POST['notif_id'] ?? 0));
+        $success = "Notification marquée comme lue.";
+    }
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['marquer_toutes_notifs_lues'])) {
+    $onglet_force = 'notifications';
+    if (cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        cslmdb_marquer_notifications_lues($mysqli, 'membre', $utilisateur_id, null);
+        $success = "Toutes vos notifications ont été marquées comme lues.";
+    }
+}
+
 // Récupérer les infos à jour du membre + sa carte officielle
 $membre = cslmdb_obtenir_carte_par_membre($mysqli, $utilisateur_id);
 
-// Charger les infos Phase 1 (annuaire, commission, alumni)
+// Charger les infos Phase 1 & Étape 1 (annuaire, commission, alumni, compétences, notifications)
 $membre_phase1 = [
     'est_alumni' => 0,
     'commission_id' => null,
@@ -330,6 +445,13 @@ $membre_phase1 = [
     'fonction_club' => '',
     'promotion' => '',
     'annee_adhesion' => null,
+    'bio' => '',
+    'domaines_interet' => '',
+    'disponibilite' => '',
+    'lien_portfolio' => '',
+    'notif_internes' => 1,
+    'notif_email' => 0,
+    'notif_push' => 0,
     'afficher_dans_annuaire' => 1,
     'afficher_photo_annuaire' => 1,
     'afficher_classe_annuaire' => 1,
@@ -338,6 +460,8 @@ $membre_phase1 = [
 try {
     $stmtP1 = $mysqli->prepare("
         SELECT m.est_alumni, m.commission_id, m.fonction_club, m.promotion, m.annee_adhesion,
+               m.bio, m.domaines_interet, m.disponibilite, m.lien_portfolio,
+               m.notif_internes, m.notif_email, m.notif_push,
                m.afficher_dans_annuaire, m.afficher_photo_annuaire, m.afficher_classe_annuaire, m.afficher_commission_annuaire,
                c.nom AS commission_nom
         FROM membres m
@@ -354,6 +478,20 @@ try {
 } catch (Throwable $e) {
     error_log('CSLMDB mon-espace phase1 load warning: ' . $e->getMessage());
 }
+
+$mes_competences = [];
+try {
+    $stmtLC = $mysqli->prepare("SELECT * FROM membre_competences WHERE membre_id = ? ORDER BY FIELD(statut_validation, 'valide', 'en_attente', 'refuse'), created_at DESC");
+    $stmtLC->bind_param("i", $utilisateur_id);
+    $stmtLC->execute();
+    $mes_competences = $stmtLC->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmtLC->close();
+} catch (Throwable $e) {
+    error_log('CSLMDB mon-espace competences warning: ' . $e->getMessage());
+}
+
+$mes_notifications = cslmdb_lister_notifications($mysqli, 'membre', $utilisateur_id, 30);
+$nb_notifs_non_lues = cslmdb_compter_notifications_non_lues($mysqli, 'membre', $utilisateur_id);
 
 $alumni_profil = null;
 try {
@@ -378,7 +516,7 @@ $payload_carte = $a_une_carte ? cslmdb_preparer_payload_carte($membre, '') : nul
 $photo_profil_url = cslmdb_url_photo_membre($membre['photo'] ?? null, '') ?: 'assets/default-avatar.svg';
 $onglet_initial = ($onglet_force !== '')
     ? $onglet_force
-    : ((isset($_GET['tab']) && in_array($_GET['tab'], ['carte', 'infos', 'security', 'alumni'], true))
+    : ((isset($_GET['tab']) && in_array($_GET['tab'], ['carte', 'infos', 'security', 'alumni', 'competences', 'notifications'], true))
         ? $_GET['tab']
         : ($a_une_carte ? 'carte' : 'infos'));
 
@@ -464,6 +602,9 @@ require_once 'includes/header.php';
                                 <i class="fas fa-print me-2"></i>IMPRIMER MA CARTE
                             </button>
                         <?php endif; ?>
+                        <a href="passeport-scientifique.php" class="btn btn-outline-info btn-sm rounded-pill">
+                            <i class="fas fa-passport me-2"></i>MON PASSEPORT SCIENTIFIQUE
+                        </a>
                         <a href="deconnexion.php" class="btn btn-outline-danger btn-sm rounded-pill mt-1">
                             <i class="fas fa-sign-out-alt me-2"></i>Se déconnecter
                         </a>
@@ -507,6 +648,16 @@ require_once 'includes/header.php';
                         <li class="nav-item" role="presentation">
                             <button class="nav-link <?php echo ($onglet_initial === 'alumni') ? 'active' : ''; ?>" id="pills-alumni-tab" data-bs-toggle="pill" data-bs-target="#pills-alumni" type="button" role="tab" aria-selected="<?php echo ($onglet_initial === 'alumni') ? 'true' : 'false'; ?>">
                                 <i class="fas fa-graduation-cap me-2"></i>Annuaire &amp; Alumni
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link <?php echo ($onglet_initial === 'competences') ? 'active' : ''; ?>" id="pills-competences-tab" data-bs-toggle="pill" data-bs-target="#pills-competences" type="button" role="tab" aria-selected="<?php echo ($onglet_initial === 'competences') ? 'true' : 'false'; ?>">
+                                <i class="fas fa-award me-2"></i>Compétences
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link <?php echo ($onglet_initial === 'notifications') ? 'active' : ''; ?>" id="pills-notifications-tab" data-bs-toggle="pill" data-bs-target="#pills-notifications" type="button" role="tab" aria-selected="<?php echo ($onglet_initial === 'notifications') ? 'true' : 'false'; ?>">
+                                <i class="fas fa-bell me-2"></i>Notifications<?php if ($nb_notifs_non_lues > 0): ?><span class="badge bg-danger ms-1"><?php echo (int) $nb_notifs_non_lues; ?></span><?php endif; ?>
                             </button>
                         </li>
                     </ul>
@@ -818,6 +969,200 @@ require_once 'includes/header.php';
                                     </div>
                                 </form>
                             </div>
+                        </div>
+
+                        <!-- Onglet Compétences, Profil scientifique & Préférences notifications -->
+                        <div class="tab-pane fade <?php echo ($onglet_initial === 'competences') ? 'show active' : ''; ?>" id="pills-competences" role="tabpanel">
+                            <?php
+                            $domaines_eco = cslmdb_domaines_scientifiques();
+                            $niveaux_eco  = cslmdb_niveaux_competence();
+                            $mes_domaines_actifs = array_filter(array_map('trim', explode(',', (string) ($membre_phase1['domaines_interet'] ?? ''))));
+                            ?>
+                            <div class="mb-4 p-3 rounded border border-info border-opacity-25 bg-dark bg-opacity-50">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                    <div>
+                                        <h5 class="text-white mb-1"><i class="fas fa-atom text-accent me-2"></i>Mon Profil Scientifique</h5>
+                                        <small class="text-muted">Bio, domaines d'intérêt, portfolio et préférences de notifications.</small>
+                                    </div>
+                                    <a href="passeport-scientifique.php" class="btn btn-sm btn-accent rounded-pill px-3">
+                                        <i class="fas fa-passport me-1"></i>Voir mon passeport
+                                    </a>
+                                </div>
+                                <form method="post" action="mon-espace.php?tab=competences">
+                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                                    <div class="mb-3">
+                                        <label class="form-label text-accent small text-uppercase fw-bold">Bio scientifique</label>
+                                        <textarea name="bio" class="form-control form-control-glass" rows="2" placeholder="Présentez vos centres d'intérêt scientifiques et objectifs..."><?php echo htmlspecialchars($membre_phase1['bio'] ?? ''); ?></textarea>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label text-accent small text-uppercase fw-bold">Domaines d'intérêt</label>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <?php foreach ($domaines_eco as $dom):
+                                                $chk = in_array($dom, $mes_domaines_actifs, true);
+                                            ?>
+                                                <label class="badge bg-dark border <?php echo $chk ? 'border-info text-accent' : 'border-secondary text-secondary'; ?> px-2 py-2" style="cursor:pointer;">
+                                                    <input type="checkbox" class="form-check-input me-1" name="domaines_interet[]" value="<?php echo htmlspecialchars($dom); ?>" <?php echo $chk ? 'checked' : ''; ?>>
+                                                    <?php echo htmlspecialchars($dom); ?>
+                                                </label>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </div>
+                                    <div class="row g-3 mb-3">
+                                        <div class="col-md-6">
+                                            <label class="form-label text-accent small text-uppercase fw-bold">Disponibilité (projets / mentorat)</label>
+                                            <input type="text" name="disponibilite" class="form-control form-control-glass" placeholder="Ex: Mercredi et samedi après-midi" value="<?php echo htmlspecialchars($membre_phase1['disponibilite'] ?? ''); ?>">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label text-accent small text-uppercase fw-bold">Lien portfolio / GitHub (optionnel)</label>
+                                            <input type="url" name="lien_portfolio" class="form-control form-control-glass" placeholder="https://..." value="<?php echo htmlspecialchars($membre_phase1['lien_portfolio'] ?? ''); ?>">
+                                        </div>
+                                    </div>
+                                    <div class="p-3 rounded border border-secondary mb-3">
+                                        <div class="small text-accent fw-bold mb-2">Préférences de notifications :</div>
+                                        <div class="d-flex flex-wrap gap-4">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" name="notif_internes" id="sw_ni" value="1" <?php echo ((int) ($membre_phase1['notif_internes'] ?? 1) === 1) ? 'checked' : ''; ?>>
+                                                <label class="form-check-label small text-light" for="sw_ni">Notifications internes</label>
+                                            </div>
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" name="notif_email" id="sw_ne" value="1" <?php echo ((int) ($membre_phase1['notif_email'] ?? 0) === 1) ? 'checked' : ''; ?>>
+                                                <label class="form-check-label small text-light" for="sw_ne">Rappels par e-mail (si activés)</label>
+                                            </div>
+                                            <span class="small text-muted align-self-center">
+                                                <i class="fas fa-bell-slash me-1"></i>Push navigateur : <?php echo cslmdb_web_push_est_configure() ? 'disponible' : 'à configurer (VAPID requis)'; ?>
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div class="text-end">
+                                        <button type="submit" name="maj_profil_scientifique" class="btn btn-glass btn-sm rounded-pill px-4">
+                                            <i class="fas fa-save me-2"></i>Enregistrer le profil
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div class="p-3 rounded border border-secondary bg-dark bg-opacity-50">
+                                <h5 class="text-white mb-2"><i class="fas fa-award text-accent me-2"></i>Mes Compétences Déclarées</h5>
+                                <p class="small text-muted mb-3">Chaque compétence validée par l'administration enrichit votre Passeport scientifique et prépare votre rôle de mentor.</p>
+
+                                <form method="post" action="mon-espace.php?tab=competences" class="row g-2 align-items-end mb-4">
+                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                                    <div class="col-md-4">
+                                        <label class="form-label text-accent small fw-bold">Domaine *</label>
+                                        <select name="comp_domaine" class="form-select form-control-glass" required>
+                                            <option value="">Choisir...</option>
+                                            <?php foreach ($domaines_eco as $dom): ?>
+                                                <option value="<?php echo htmlspecialchars($dom); ?>"><?php echo htmlspecialchars($dom); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label text-accent small fw-bold">Compétence *</label>
+                                        <input type="text" name="comp_nom" class="form-control form-control-glass" placeholder="Ex: Python, Arduino, Algèbre..." required>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label text-accent small fw-bold">Niveau</label>
+                                        <select name="comp_niveau" class="form-select form-control-glass">
+                                            <?php foreach ($niveaux_eco as $kN => $vN): ?>
+                                                <option value="<?php echo htmlspecialchars($kN); ?>"><?php echo htmlspecialchars($vN); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2 d-grid">
+                                        <button type="submit" name="ajouter_competence" class="btn btn-accent btn-sm rounded-pill">
+                                            <i class="fas fa-plus me-1"></i>Ajouter
+                                        </button>
+                                    </div>
+                                    <div class="col-12">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="comp_peut_mentorer" id="comp_mentorer" value="1">
+                                            <label class="form-check-label small text-light" for="comp_mentorer">Je souhaite pouvoir mentorer d'autres membres dans cette compétence (après validation admin)</label>
+                                        </div>
+                                    </div>
+                                </form>
+
+                                <?php if (empty($mes_competences)): ?>
+                                    <div class="small text-secondary text-center py-3">Aucune compétence déclarée pour le moment.</div>
+                                <?php else: ?>
+                                    <div class="d-flex flex-column gap-2">
+                                        <?php foreach ($mes_competences as $mc):
+                                            $st = $mc['statut_validation'];
+                                            $stCls = ($st === 'valide') ? 'bg-success' : (($st === 'refuse') ? 'bg-danger' : 'bg-warning text-dark');
+                                            $stLbl = ($st === 'valide') ? 'Validée' : (($st === 'refuse') ? 'Refusée' : 'En attente');
+                                        ?>
+                                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2 px-3 rounded border border-secondary border-opacity-50">
+                                                <div>
+                                                    <span class="badge bg-dark border border-info text-accent me-1"><?php echo htmlspecialchars($mc['domaine']); ?></span>
+                                                    <strong class="text-white"><?php echo htmlspecialchars($mc['competence']); ?></strong>
+                                                    <small class="text-muted ms-1">(<?php echo htmlspecialchars($niveaux_eco[$mc['niveau']] ?? $mc['niveau']); ?>)</small>
+                                                    <?php if (!empty($mc['peut_mentorer'])): ?>
+                                                        <span class="badge bg-info text-dark ms-1">Mentorat</span>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <span class="badge <?php echo $stCls; ?>"><?php echo $stLbl; ?></span>
+                                                    <form method="post" action="mon-espace.php?tab=competences" class="d-inline" onsubmit="return confirm('Retirer cette compétence ?');">
+                                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                                                        <input type="hidden" name="comp_id" value="<?php echo (int) $mc['id']; ?>">
+                                                        <button type="submit" name="supprimer_competence" class="btn btn-sm btn-outline-danger border-0" title="Retirer"><i class="fas fa-trash"></i></button>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <!-- Onglet Notifications Internes -->
+                        <div class="tab-pane fade <?php echo ($onglet_initial === 'notifications') ? 'show active' : ''; ?>" id="pills-notifications" role="tabpanel">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <h5 class="text-white mb-0"><i class="fas fa-bell text-accent me-2"></i>Centre de Notifications</h5>
+                                <?php if ($nb_notifs_non_lues > 0): ?>
+                                    <form method="post" action="mon-espace.php?tab=notifications">
+                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                                        <button type="submit" name="marquer_toutes_notifs_lues" class="btn btn-sm btn-glass rounded-pill">
+                                            <i class="fas fa-check-double me-1"></i>Tout marquer comme lu
+                                        </button>
+                                    </form>
+                                <?php endif; ?>
+                            </div>
+
+                            <?php if (empty($mes_notifications)): ?>
+                                <div class="p-4 rounded border border-secondary text-center text-secondary">
+                                    <i class="fas fa-inbox fa-2x text-accent mb-2"></i>
+                                    <p class="mb-0 small">Vous n'avez aucune notification pour le moment.</p>
+                                </div>
+                            <?php else: ?>
+                                <div class="d-flex flex-column gap-2">
+                                    <?php foreach ($mes_notifications as $nf):
+                                        $non_lu = empty($nf['lu']);
+                                    ?>
+                                        <div class="p-3 rounded border <?php echo $non_lu ? 'border-info bg-dark' : 'border-secondary border-opacity-50 bg-dark bg-opacity-50'; ?>">
+                                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                                <div>
+                                                    <div class="fw-bold <?php echo $non_lu ? 'text-accent' : 'text-white'; ?>">
+                                                        <?php if ($non_lu): ?><span class="badge bg-info text-dark me-1">Nouveau</span><?php endif; ?>
+                                                        <?php echo htmlspecialchars($nf['titre']); ?>
+                                                    </div>
+                                                    <p class="small text-secondary mb-1 mt-1"><?php echo htmlspecialchars($nf['message']); ?></p>
+                                                    <small class="text-muted"><?php echo htmlspecialchars($nf['created_at']); ?></small>
+                                                    <?php if (!empty($nf['lien'])): ?>
+                                                        <a href="<?php echo htmlspecialchars($nf['lien']); ?>" class="small text-accent ms-2 text-decoration-none">Ouvrir <i class="fas fa-arrow-right ms-1"></i></a>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <?php if ($non_lu): ?>
+                                                    <form method="post" action="mon-espace.php?tab=notifications">
+                                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                                                        <input type="hidden" name="notif_id" value="<?php echo (int) $nf['id']; ?>">
+                                                        <button type="submit" name="marquer_notif_lue" class="btn btn-sm btn-glass" title="Marquer comme lu"><i class="fas fa-check"></i></button>
+                                                    </form>
+                                                <?php endif; ?>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php endif; ?>
                         </div>
 
                     </div>

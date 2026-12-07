@@ -1,23 +1,45 @@
 <?php
 /**
- * Page d'accueil — Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB)
+ * Page d'accueil — CSLMDB — Science & Innovation Ecosystem
+ * Préserve le canvas 3D Dark Science et n'affiche que des indicateurs calculés depuis la base réelle.
  */
 
 require_once 'includes/db.php';
 require_once 'includes/fonctions.php';
+require_once 'includes/plateforme.php';
 
+cslmdb_assurer_schema_phase1($mysqli);
 session_start();
 
 $projets = [];
+$actualites = [];
+$stats_eco = [
+    'membres_actifs' => 0,
+    'projets'        => 0,
+    'commissions'    => 0,
+    'alumni'         => 0,
+];
+
 try {
-    $stmt = $mysqli->prepare("SELECT id, titre, description, date_creation FROM projets ORDER BY date_creation DESC LIMIT 3");
-    $stmt->execute();
-    $projets = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stats_eco['membres_actifs'] = (int) $mysqli->query("SELECT COUNT(*) FROM membres WHERE statut = 'valide' AND COALESCE(est_alumni, 0) = 0")->fetch_row()[0];
+    $stats_eco['projets']        = (int) $mysqli->query("SELECT COUNT(*) FROM projets")->fetch_row()[0];
+    $stats_eco['commissions']    = (int) $mysqli->query("SELECT COUNT(*) FROM commissions WHERE actif = 1")->fetch_row()[0];
+    $stats_eco['alumni']         = (int) $mysqli->query("SELECT COUNT(*) FROM alumni_profiles WHERE statut = 'valide'")->fetch_row()[0];
+
+    $stmtP = $mysqli->prepare("SELECT id, titre, description, date_creation FROM projets ORDER BY date_creation DESC LIMIT 3");
+    $stmtP->execute();
+    $projets = $stmtP->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmtP->close();
+
+    $stmtI = $mysqli->prepare("SELECT id, titre, contenu, date_publication FROM informations ORDER BY date_publication DESC LIMIT 3");
+    $stmtI->execute();
+    $actualites = $stmtI->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmtI->close();
 } catch (Throwable $e) {
-    error_log('CSLMDB index projets error: ' . $e->getMessage());
+    error_log('CSLMDB index ecosystem load error: ' . $e->getMessage());
 }
 
-$titre_page = "Accueil CSLMDB";
+$titre_page = "CSLMDB — Science & Innovation Ecosystem";
 require_once 'includes/header.php';
 ?>
 
@@ -25,94 +47,141 @@ require_once 'includes/header.php';
 <section id="hero-canvas-container">
     <canvas id="bg-canvas"></canvas>
     <div class="hero-content">
-        <div class="hero-super-title text-mono">
-            <i class="fas fa-atom fa-spin me-2"></i> EXPÉRIENCE SCIENTIFIQUE
+        <div class="ecosystem-pill mb-3">
+            <i class="fas fa-atom fa-spin"></i>
+            <span>NIORO DU RIP • VISION SÉNÉGAL 2030</span>
         </div>
         <h1 class="hero-title">
-            EXPLOREZ <br>
-            <span class="text-accent">L'INCONNU</span>
+            CSLMDB <br>
+            <span class="text-accent">SCIENCE &amp; INNOVATION</span>
         </h1>
-        <p class="hero-subtitle">
-            Plongez dans un univers où la curiosité rencontre l'innovation.
-            Le Club Scientifique est votre laboratoire pour façonner le futur.
+        <p class="text-mono text-accent fw-bold mb-2" style="letter-spacing: 0.14em; font-size: 0.95rem;">
+            OBSERVER • IMAGINER • CONSTRUIRE • PARTAGER
         </p>
-        <div class="d-flex justify-content-center gap-1 gap-md-3 flex-nowrap w-100 px-2">
-            <a href="devenir-membre.php" class="btn btn-accent px-2 px-md-5 py-2 py-md-3 rounded-pill text-nowrap d-flex align-items-center justify-content-center" style="font-size: clamp(0.7rem, 2vw, 1.1rem); flex: 1.2;">
-                Devenir Membre
+        <p class="hero-subtitle">
+            L'écosystème scientifique et technologique du Lycée Maba Diakhou Ba : former une nouvelle génération de jeunes innovateurs au Sénégal à travers la recherche, les projets concrets et l'entraide.
+        </p>
+        <div class="d-flex justify-content-center gap-2 gap-md-3 flex-wrap w-100 px-2">
+            <?php if (estConnecte() && !estAdmin()): ?>
+                <a href="mon-espace.php" class="btn btn-accent px-4 py-3 rounded-pill">
+                    <i class="fas fa-user-astronaut me-2"></i>Mon espace
+                </a>
+                <a href="passeport-scientifique.php" class="btn btn-glass px-4 py-3 rounded-pill">
+                    <i class="fas fa-passport me-2"></i>Passeport scientifique
+                </a>
+            <?php else: ?>
+                <a href="devenir-membre.php" class="btn btn-accent px-4 py-3 rounded-pill">
+                    <i class="fas fa-user-plus me-2"></i>Rejoindre l'écosystème
+                </a>
+            <?php endif; ?>
+            <a href="projets.php" class="btn btn-glass px-4 py-3 rounded-pill">
+                <i class="fas fa-flask me-2"></i>Projets scientifiques
             </a>
-            <a href="galerie.php" class="btn btn-glass px-2 px-md-4 py-2 py-md-3 rounded-pill text-nowrap d-flex align-items-center justify-content-center" style="font-size: clamp(0.7rem, 2vw, 1.1rem); flex: 1;">
-                Galerie
-            </a>
-            <a href="projets.php" class="btn btn-glass px-2 px-md-4 py-2 py-md-3 rounded-pill text-nowrap d-flex align-items-center justify-content-center" style="font-size: clamp(0.7rem, 2vw, 1.1rem); flex: 1;">
-                Nos Projets
+            <a href="a-propos.php" class="btn btn-glass px-4 py-3 rounded-pill">
+                <i class="fas fa-compass me-2"></i>Vision 2030
             </a>
         </div>
     </div>
 </section>
 
-<!-- 2. SECTION VALEURS -->
-<div class="container" style="margin-top: -80px; position: relative; z-index: 10;">
-    <div class="row g-4">
-        <div class="col-md-4">
-            <div class="card-glass text-center h-100">
-                <div class="card-icon">
-                    <i class="fas fa-flask"></i>
-                </div>
-                <h3 class="card-title h4">Expérimentation</h3>
-                <p class="text-secondary">
-                    Participez à des expériences scientifiques variées dans nos laboratoires équipés.
-                </p>
+<!-- 2. INDICATEURS RÉELS DE L'ÉCOSYSTÈME -->
+<div class="container" style="margin-top: -70px; position: relative; z-index: 10;">
+    <div class="row g-3 g-md-4">
+        <div class="col-6 col-lg-3">
+            <div class="ecosystem-stat-card h-100">
+                <div class="ecosystem-stat-val"><?php echo (int) $stats_eco['membres_actifs']; ?></div>
+                <div class="small text-secondary text-uppercase mt-1">Membres actifs validés</div>
             </div>
         </div>
-        <div class="col-md-4">
-            <div class="card-glass text-center h-100">
-                <div class="card-icon">
-                    <i class="fas fa-users"></i>
-                </div>
-                <h3 class="card-title h4">Collaboration</h3>
-                <p class="text-secondary">
-                    Travaillez en équipe sur des projets innovants et développez votre esprit d'équipe.
-                </p>
+        <div class="col-6 col-lg-3">
+            <div class="ecosystem-stat-card h-100">
+                <div class="ecosystem-stat-val"><?php echo (int) $stats_eco['projets']; ?></div>
+                <div class="small text-secondary text-uppercase mt-1">Projets scientifiques</div>
             </div>
         </div>
-        <div class="col-md-4">
-            <div class="card-glass text-center h-100">
-                <div class="card-icon">
-                    <i class="fas fa-lightbulb"></i>
-                </div>
-                <h3 class="card-title h4">Innovation</h3>
-                <p class="text-secondary">
-                    Développez votre créativité et transformez vos idées en projets concrets.
-                </p>
+        <div class="col-6 col-lg-3">
+            <div class="ecosystem-stat-card h-100">
+                <div class="ecosystem-stat-val"><?php echo (int) $stats_eco['commissions']; ?></div>
+                <div class="small text-secondary text-uppercase mt-1">Pôles &amp; Commissions</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="ecosystem-stat-card h-100">
+                <div class="ecosystem-stat-val"><?php echo (int) $stats_eco['alumni']; ?></div>
+                <div class="small text-secondary text-uppercase mt-1">Alumni validés</div>
             </div>
         </div>
     </div>
 </div>
 
-<!-- 3. SECTION REJOINDRE -->
-<section class="section-padding" style="margin-top: 100px;">
-    <div class="container">
-        <div class="card-glass p-5 text-center position-relative overflow-hidden">
-            <div style="position: absolute; top: -50%; left: -20%; width: 500px; height: 500px; background: radial-gradient(circle, rgba(100,255,218,0.1) 0%, transparent 70%); border-radius: 50%; pointer-events: none;"></div>
-            <div class="position-relative z-index-1">
-                <h2 class="mb-4">Rejoignez notre <span class="text-accent">Club Scientifique</span></h2>
-                <p class="lead text-secondary mb-4" style="max-width: 800px; margin: 0 auto;">
-                    Vous êtes passionné(e) par les sciences et vous souhaitez participer à des projets concrets ?<br>
-                    Le Club Scientifique est ouvert aux élèves de la seconde à la terminale.
+<!-- 3. PILIERS OPÉRATIONNELS DE L'ÉCOSYSTÈME -->
+<section class="container" style="margin-top: 85px;">
+    <div class="text-center mb-5">
+        <span class="text-mono text-accent small">ARCHITECTURE DE LA PLATEFORME</span>
+        <h2 class="h1 text-white mt-2">Un écosystème complet pour <span class="text-accent">innover</span></h2>
+        <p class="text-secondary mx-auto" style="max-width: 720px;">
+            De la découverte scientifique au prototypage, chaque membre évolue dans un cadre structuré autour de nos commissions, de l'annuaire interne et du réseau des anciens.
+        </p>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-md-6 col-lg-3">
+            <div class="card-glass h-100 p-4 d-flex flex-column">
+                <div class="card-icon mb-3"><i class="fas fa-flask"></i></div>
+                <h3 class="h5 text-white">Projets &amp; Recherche</h3>
+                <p class="text-secondary small flex-grow-1">
+                    Explorez les travaux scientifiques du club et suivez les réalisations portées par nos équipes.
                 </p>
-                <a href="devenir-membre.php" class="btn btn-accent btn-lg px-5 py-3 rounded-pill">
-                    Rejoindre
+                <a href="projets.php" class="text-accent text-decoration-none small fw-bold mt-2">
+                    Voir les projets <i class="fas fa-arrow-right ms-1"></i>
+                </a>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="card-glass h-100 p-4 d-flex flex-column">
+                <div class="card-icon mb-3"><i class="fas fa-sitemap"></i></div>
+                <h3 class="h5 text-white">Pôles &amp; Commissions</h3>
+                <p class="text-secondary small flex-grow-1">
+                    Découvrez le bureau exécutif, nos professeurs encadreurs et les commissions scientifiques actives.
+                </p>
+                <a href="organisation.php" class="text-accent text-decoration-none small fw-bold mt-2">
+                    Découvrir l'organisation <i class="fas fa-arrow-right ms-1"></i>
+                </a>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="card-glass h-100 p-4 d-flex flex-column">
+                <div class="card-icon mb-3"><i class="fas fa-user-graduate"></i></div>
+                <h3 class="h5 text-white">Réseau Alumni</h3>
+                <p class="text-secondary small flex-grow-1">
+                    Retrouvez les anciennes générations du CSLMDB, leurs parcours et la frise historique du club.
+                </p>
+                <a href="alumni.php" class="text-accent text-decoration-none small fw-bold mt-2">
+                    Explorer les Alumni <i class="fas fa-arrow-right ms-1"></i>
+                </a>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="card-glass h-100 p-4 d-flex flex-column">
+                <div class="card-icon mb-3"><i class="fas fa-id-card"></i></div>
+                <h3 class="h5 text-white">Carte &amp; Passeport</h3>
+                <p class="text-secondary small flex-grow-1">
+                    Chaque membre validé dispose d'une carte QR vérifiable, de ses compétences et de son passeport scientifique.
+                </p>
+                <a href="<?php echo estConnecte() && !estAdmin() ? 'passeport-scientifique.php' : 'devenir-membre.php'; ?>" class="text-accent text-decoration-none small fw-bold mt-2">
+                    <?php echo estConnecte() && !estAdmin() ? 'Mon passeport' : 'Créer mon compte'; ?> <i class="fas fa-arrow-right ms-1"></i>
                 </a>
             </div>
         </div>
     </div>
 </section>
 
-<!-- 4. DERNIERS PROJETS -->
-<section class="container mb-5" style="margin-top: 100px;">
-    <div class="d-flex justify-content-between align-items-end mb-5">
+<!-- 4. PROJETS MIS EN AVANT -->
+<section class="container" style="margin-top: 90px;">
+    <div class="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
         <div>
-            <h2 class="mb-0">Derniers Projets</h2>
+            <span class="text-mono text-accent small">TRAVAUX SCIENTIFIQUES</span>
+            <h2 class="mb-0">Derniers Projets du CSLMDB</h2>
         </div>
         <a href="projets.php" class="btn btn-sm btn-glass">Voir tout <i class="fas fa-arrow-right ms-2"></i></a>
     </div>
@@ -124,13 +193,13 @@ require_once 'includes/header.php';
                     <div class="card-glass h-100 p-0 overflow-hidden group-hover-effect">
                         <div class="card-body p-4 d-flex flex-column">
                             <div class="text-accent mb-3 text-mono small">
-                                <?php echo formaterDate($projet['date_creation']); ?>
+                                <i class="fas fa-calendar-alt me-1"></i><?php echo formaterDate($projet['date_creation']); ?>
                             </div>
-                            <h4 class="card-title"><?php echo e($projet['titre']); ?></h4>
+                            <h3 class="h4 card-title text-white"><?php echo e($projet['titre']); ?></h3>
                             <p class="text-secondary flex-grow-1">
                                 <?php echo e(tronquerTexte($projet['description'], 120)); ?>
                             </p>
-                            <a href="projets.php?id=<?php echo (int) $projet['id']; ?>" class="text-accent mt-3 d-inline-block">
+                            <a href="projets.php?id=<?php echo (int) $projet['id']; ?>" class="text-accent mt-3 d-inline-block text-decoration-none fw-semibold">
                                 En savoir plus <i class="fas fa-chevron-right small ms-1"></i>
                             </a>
                         </div>
@@ -139,16 +208,71 @@ require_once 'includes/header.php';
             <?php endforeach; ?>
         </div>
     <?php else: ?>
-        <div class="row">
-            <div class="col-12">
-                <div class="card-glass text-center p-5">
-                    <i class="fas fa-rocket fa-3x text-secondary mb-3"></i>
-                    <h4 class="text-white">Projets en cours de chargement...</h4>
-                    <p class="text-secondary">L'équipe scientifique prépare de nouvelles découvertes.</p>
-                </div>
-            </div>
+        <div class="card-glass text-center p-5">
+            <i class="fas fa-rocket fa-3x text-secondary mb-3"></i>
+            <h3 class="h4 text-white">Aucun projet publié pour le moment</h3>
+            <p class="text-secondary mb-0">Les projets validés par l'administration apparaîtront automatiquement ici.</p>
         </div>
     <?php endif; ?>
+</section>
+
+<!-- 5. ACTUALITÉS & ANNONCES -->
+<section class="container" style="margin-top: 85px;">
+    <div class="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
+        <div>
+            <span class="text-mono text-accent small">VIE DU CLUB</span>
+            <h2 class="mb-0">Dernières Actualités</h2>
+        </div>
+        <a href="informations.php" class="btn btn-sm btn-glass">Toutes les infos <i class="fas fa-arrow-right ms-2"></i></a>
+    </div>
+
+    <?php if (count($actualites) > 0): ?>
+        <div class="row g-4">
+            <?php foreach ($actualites as $actu): ?>
+                <div class="col-md-4">
+                    <div class="card-glass h-100 p-4 d-flex flex-column">
+                        <div class="text-mono text-accent small mb-2">
+                            <i class="fas fa-newspaper me-1"></i><?php echo formaterDate($actu['date_publication']); ?>
+                        </div>
+                        <h3 class="h5 text-white"><?php echo e($actu['titre']); ?></h3>
+                        <p class="text-secondary small flex-grow-1"><?php echo e(tronquerTexte($actu['contenu'], 130)); ?></p>
+                        <a href="informations.php?id=<?php echo (int) $actu['id']; ?>" class="text-accent small text-decoration-none fw-semibold mt-2">
+                            Lire l'article <i class="fas fa-chevron-right ms-1"></i>
+                        </a>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    <?php else: ?>
+        <div class="card-glass text-center p-4 text-secondary">
+            Aucune actualité publiée pour l'instant.
+        </div>
+    <?php endif; ?>
+</section>
+
+<!-- 6. APPEL À PARTICIPATION & VISION 2030 -->
+<section class="container mb-5" style="margin-top: 90px;">
+    <div class="card-glass p-4 p-md-5 text-center position-relative overflow-hidden">
+        <div style="position: absolute; top: -50%; left: -20%; width: 500px; height: 500px; background: radial-gradient(circle, rgba(100,255,218,0.1) 0%, transparent 70%); border-radius: 50%; pointer-events: none;"></div>
+        <div class="position-relative">
+            <span class="ecosystem-pill mb-3"><i class="fas fa-globe-africa"></i> AMBITION NATIONALE 2030</span>
+            <h2 class="mb-3">Construisons l'innovation scientifique depuis <span class="text-accent">Nioro du Rip</span></h2>
+            <p class="lead text-secondary mb-4 mx-auto" style="max-width: 780px;">
+                Élèves du lycée, professeurs encadreurs, anciens membres ou partenaires institutionnels : contribuez au développement d'une communauté d'innovateurs ancrée dans la rigueur scientifique.
+            </p>
+            <div class="d-flex justify-content-center flex-wrap gap-3">
+                <a href="devenir-membre.php" class="btn btn-accent btn-lg px-4 rounded-pill">
+                    <i class="fas fa-user-plus me-2"></i>Devenir membre
+                </a>
+                <a href="a-propos.php" class="btn btn-glass btn-lg px-4 rounded-pill">
+                    <i class="fas fa-info-circle me-2"></i>À propos du CSLMDB
+                </a>
+                <a href="contact.php" class="btn btn-glass btn-lg px-4 rounded-pill">
+                    <i class="fas fa-handshake me-2"></i>Proposer un partenariat
+                </a>
+            </div>
+        </div>
+    </div>
 </section>
 
 <?php
@@ -170,9 +294,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const ctx = canvas.getContext('2d');
     let width, height;
     let particles = [];
-    const particleCount = 70;
-    const connectionDistance = 150;
-    const mouseDistance = 200;
+    const particleCount = 60;
+    const connectionDistance = 140;
+    const mouseDistance = 180;
 
     function resize() {
         width = canvas.width = window.innerWidth;
@@ -183,8 +307,8 @@ document.addEventListener('DOMContentLoaded', function() {
         constructor() {
             this.x = Math.random() * width;
             this.y = Math.random() * height;
-            this.vx = (Math.random() - 0.5) * 1.5;
-            this.vy = (Math.random() - 0.5) * 1.5;
+            this.vx = (Math.random() - 0.5) * 1.2;
+            this.vy = (Math.random() - 0.5) * 1.2;
             this.size = Math.random() * 2 + 1;
         }
         update() {
@@ -240,7 +364,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const distance = Math.sqrt(dx * dx + dy * dy);
                 if (distance < mouseDistance) {
                     ctx.strokeStyle = `rgba(87, 203, 255, ${1 - distance / mouseDistance})`;
-                    ctx.lineWidth = 1.5;
+                    ctx.lineWidth = 1.4;
                     ctx.beginPath();
                     ctx.moveTo(particles[i].x, particles[i].y);
                     ctx.lineTo(mouse.x, mouse.y);

@@ -24,6 +24,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($email === '' || $mot_de_passe === '') {
         $erreur = "Tous les champs sont obligatoires.";
     } else {
+        $rl = cslmdb_rate_limit_check($mysqli, 'login_admin', '', 8, 900);
+        if (!$rl['ok']) {
+            $erreur = "Trop de tentatives de connexion admin. Réessayez dans " . (int) ceil($rl['retry_after'] / 60) . " minute(s).";
+        } else {
         try {
             $stmt = $mysqli->prepare("SELECT * FROM admins WHERE LOWER(email) = LOWER(?) LIMIT 1");
             $stmt->bind_param("s", $email);
@@ -34,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ((int) ($admin['actif'] ?? 1) !== 1) {
                     $erreur = "Ce compte administrateur est désactivé.";
                 } else {
+                    cslmdb_rate_limit_reset($mysqli, 'login_admin', '');
                     session_regenerate_id(true);
                     $_SESSION['admin_id'] = (int) $admin['id'];
                     $_SESSION['role'] = 'admin';
@@ -49,6 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $e) {
             error_log('CSLMDB admin login error: ' . $e->getMessage());
             $erreur = "Erreur technique lors de la connexion. Veuillez réessayer.";
+        }
         }
     }
 }

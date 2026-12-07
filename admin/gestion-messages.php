@@ -4,14 +4,12 @@
  */
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
+require_once '../includes/plateforme.php';
 
+cslmdb_assurer_schema_phase1($mysqli);
 session_start();
 
-if (!estAdmin()) {
-    $_SESSION['message'] = "Vous devez être connecté en tant qu'administrateur pour accéder à cette page.";
-    $_SESSION['type_message'] = "error";
-    rediriger('connexion.php');
-}
+cslmdb_exiger_permission('messages');
 
 // Actions POST sécurisées par CSRF
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -45,6 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $mysqli->prepare("DELETE FROM messages_contact WHERE id = ?");
             $stmt->bind_param("i", $id);
             $stmt->execute();
+            cslmdb_log_audit($mysqli, 'message_supprimer', 'messages_contact', $id, '');
             $_SESSION['message'] = "Message supprimé définitivement.";
             $_SESSION['type_message'] = "success";
         } elseif ($action === 'supprimer_selection' && !empty($_POST['ids']) && is_array($_POST['ids'])) {
@@ -55,6 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt = $mysqli->prepare("DELETE FROM messages_contact WHERE id IN ($placeholders)");
                 $stmt->bind_param($types, ...$ids);
                 $stmt->execute();
+                cslmdb_log_audit($mysqli, 'message_supprimer_lot', 'messages_contact', null, 'count=' . count($ids));
                 $_SESSION['message'] = count($ids) . " message(s) supprimé(s).";
                 $_SESSION['type_message'] = "success";
             }

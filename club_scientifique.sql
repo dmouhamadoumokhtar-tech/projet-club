@@ -269,3 +269,54 @@ CREATE TABLE IF NOT EXISTS club_historique (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_historique_annee (annee, ordre_affichage)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Tables Étape 1 Écosystème (Rate-limit, Notifications, Compétences, Rapports annuels)
+CREATE TABLE IF NOT EXISTS rate_limits (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  cle_hash VARCHAR(64) NOT NULL,
+  action VARCHAR(50) NOT NULL,
+  hits INT NOT NULL DEFAULT 1,
+  window_start DATETIME NOT NULL,
+  blocked_until DATETIME DEFAULT NULL,
+  UNIQUE KEY uniq_rl (cle_hash, action),
+  KEY idx_rl_window (window_start)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  destinataire_type ENUM('membre','admin') NOT NULL DEFAULT 'membre',
+  destinataire_id INT NOT NULL,
+  categorie VARCHAR(40) NOT NULL DEFAULT 'general',
+  titre VARCHAR(160) NOT NULL,
+  message TEXT NOT NULL,
+  lien VARCHAR(255) DEFAULT NULL,
+  lu TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_notif_dest (destinataire_type, destinataire_id, lu, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS membre_competences (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  membre_id INT NOT NULL,
+  domaine VARCHAR(80) NOT NULL,
+  competence VARCHAR(120) NOT NULL,
+  niveau ENUM('debutant','intermediaire','avance','expert') NOT NULL DEFAULT 'intermediaire',
+  peut_mentorer TINYINT(1) NOT NULL DEFAULT 0,
+  statut_validation ENUM('en_attente','valide','refuse') NOT NULL DEFAULT 'en_attente',
+  valide_par_admin_id INT DEFAULT NULL,
+  validated_at DATETIME DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_mc_membre (membre_id, statut_validation),
+  KEY idx_mc_domaine (domaine, statut_validation)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS rapports_annuels (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  annee_academique VARCHAR(20) NOT NULL,
+  titre VARCHAR(160) NOT NULL,
+  resume TEXT DEFAULT NULL,
+  fichier_url VARCHAR(500) DEFAULT NULL,
+  publie TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_rapports_annee (annee_academique, publie)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

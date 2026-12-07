@@ -6,14 +6,12 @@
 require_once '../includes/db.php';
 require_once '../includes/stockage.php';
 require_once '../includes/fonctions.php';
+require_once '../includes/plateforme.php';
 
+cslmdb_assurer_schema_phase1($mysqli);
 session_start();
 
-if (!estAdmin()) {
-    $_SESSION['message'] = "Vous devez être connecté en tant qu'administrateur pour accéder à cette page.";
-    $_SESSION['type_message'] = "error";
-    rediriger('connexion.php');
-}
+cslmdb_exiger_permission('infos');
 
 // Traitement POST sécurisé de la suppression d'une information
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'supprimer') {
@@ -40,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'suppr
                 supprimer_media('../uploads/informations/' . basename($infoRow['image']), $infoRow['image']);
             }
 
+            cslmdb_log_audit($mysqli, 'info_supprimer', 'informations', $id, '');
             $_SESSION['message'] = "L'article d'information a été supprimé avec succès.";
             $_SESSION['type_message'] = "success";
         } catch (Throwable $e) {

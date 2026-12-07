@@ -1,0 +1,223 @@
+<?php
+/**
+ * Mon Passeport Scientifique — CSLMDB — Science & Innovation Ecosystem
+ * Récapitulatif authentique et vérifiable des compétences validées, de la carte officielle,
+ * de la commission, du statut Alumni et des contributions réelles du membre.
+ */
+
+require_once 'includes/db.php';
+require_once 'includes/fonctions.php';
+require_once 'includes/cartes_membres.php';
+require_once 'includes/plateforme.php';
+
+session_start();
+
+if (!estConnecte()) {
+    $_SESSION['message'] = "Connectez-vous pour consulter votre passeport scientifique.";
+    $_SESSION['type_message'] = "info";
+    rediriger('connexion.php?redirect=passeport-scientifique.php');
+}
+
+if (estAdmin() && empty($_SESSION['utilisateur_id'])) {
+    $_SESSION['message'] = "Le passeport scientifique est lié à un compte membre.";
+    $_SESSION['type_message'] = "info";
+    rediriger('admin/index.php');
+}
+
+cslmdb_assurer_schema_phase1($mysqli);
+$membre_id = (int) $_SESSION['utilisateur_id'];
+
+$membre = cslmdb_obtenir_carte_par_membre($mysqli, $membre_id);
+if (!$membre) {
+    $_SESSION['message'] = "Profil membre introuvable.";
+    $_SESSION['type_message'] = "error";
+    rediriger('mon-espace.php');
+}
+
+$infos_eco = [
+    'bio' => '',
+    'domaines_interet' => '',
+    'disponibilite' => '',
+    'lien_portfolio' => '',
+    'commission_nom' => '',
+    'fonction_club' => '',
+    'promotion' => '',
+    'annee_adhesion' => null,
+    'est_alumni' => 0,
+];
+$competences_valides = [];
+$competences_attente = [];
+$alumni_valide = null;
+
+try {
+    $stmtI = $mysqli->prepare("
+        SELECT m.bio, m.domaines_interet, m.disponibilite, m.lien_portfolio,
+               m.fonction_club, m.promotion, m.annee_adhesion, m.est_alumni,
+               c.nom AS commission_nom
+        FROM membres m
+        LEFT JOIN commissions c ON c.id = m.commission_id
+        WHERE m.id = ?
+        LIMIT 1
+    ");
+    $stmtI->bind_param("i", $membre_id);
+    $stmtI->execute();
+    if ($rI = $stmtI->get_result()->fetch_assoc()) {
+        $infos_eco = array_merge($infos_eco, $rI);
+    }
+    $stmtI->close();
+
+    $stmtC = $mysqli->prepare("SELECT * FROM membre_competences WHERE membre_id = ? ORDER BY domaine ASC, competence ASC");
+    $stmtC->bind_param("i", $membre_id);
+    $stmtC->execute();
+    foreach ($stmtC->get_result()->fetch_all(MYSQLI_ASSOC) as $mc) {
+        if ($mc['statut_validation'] === 'valide') {
+            $competences_valides[] = $mc;
+        } elseif ($mc['statut_validation'] === 'en_attente') {
+            $competences_attente[] = $mc;
+        }
+    }
+    $stmtC->close();
+
+    $stmtA = $mysqli->prepare("SELECT promotion, ancienne_fonction, profession, realisations FROM alumni_profiles WHERE membre_id = ? AND statut = 'valide' LIMIT 1");
+    $stmtA->bind_param("i", $membre_id);
+    $stmtA->execute();
+    $alumni_valide = $stmtA->get_result()->fetch_assoc();
+    $stmtA->close();
+} catch (Throwable $e) {
+    error_log('CSLMDB passeport load error: ' . $e->getMessage());
+}
+
+$photo_url = cslmdb_url_photo_membre($membre['photo'] ?? null, '') ?: 'assets/default-avatar.svg';
+$niveaux = cslmdb_niveaux_competence();
+$badge_p = cslmdb_badge_profile_type($membre['profile_type'] ?? 'eleve');
+$a_carte = !empty($membre['carte_id']);
+
+$titre_page = "Mon Passeport Scientifique";
+require_once 'includes/header.php';
+?>
+
+<div class="container py-5" style="margin-top: 30px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 no-print">
+        <div>
+            <span class="text-mono text-accent small">CSLMDB — SCIENCE &amp; INNOVATION ECOSYSTEM</span>
+            <h1 class="h2 text-white mb-0">Mon Passeport Scientifique</h1>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="mon-espace.php?tab=competences" class="btn btn-sm btn-glass rounded-pill px-3">
+                <i class="fas fa-edit me-1"></i>Compléter mon profil
+            </a>
+            <button type="button" onclick="window.print()" class="btn btn-sm btn-accent rounded-pill px-3">
+                <i class="fas fa-print me-1"></i>Imprimer / PDF
+            </button>
+        </div>
+    </div>
+
+    <div class="passport-sheet shadow-lg">
+        <!-- En-tête identité officielle -->
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-4 border-bottom border-secondary pb-4 mb-4">
+            <div class="d-flex align-items-center gap-3">
+                <img src="<?php echo e($photo_url); ?>" onerror="this.src='assets/default-avatar.svg'" alt="Photo" class="rounded-circle border border-2 border-info" style="width:88px;height:88px;object-fit:cover;object-position:center top;">
+                <div>
+                    <span class="badge bg-<?php echo e($badge_p['bs_class']); ?> mb-1"><?php echo e($badge_p['label']); ?></span>
+                    <?php if ($alumni_valide || !empty($infos_eco['est_alumni'])): ?>
+                        <span class="badge bg-warning text-dark mb-1 ms-1">Alumni validé</span>
+                    <?php endif; ?>
+                    <h2 class="h3 text-white mb-1"><?php echo e($membre['prenom'] . ' ' . $membre['nom']); ?></h2>
+                    <div class="text-accent small"><?php echo e(cslmdb_resumer_profil_membre($membre)); ?></div>
+                    <?php if ($a_carte): ?>
+                        <div class="mt-1">
+                            <span class="badge bg-dark border border-info text-accent font-monospace"><?php echo e($membre['numero_membre']); ?></span>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <div class="text-md-end small text-secondary">
+                <div><strong class="text-white">Établissement :</strong> Lycée Maba Diakhou Ba (Nioro du Rip)</div>
+                <?php if (!empty($infos_eco['commission_nom'])): ?>
+                    <div><strong class="text-white">Commission :</strong> <?php echo e($infos_eco['commission_nom']); ?></div>
+                <?php endif; ?>
+                <?php if (!empty($infos_eco['fonction_club'])): ?>
+                    <div><strong class="text-white">Fonction :</strong> <?php echo e($infos_eco['fonction_club']); ?></div>
+                <?php endif; ?>
+                <?php if (!empty($infos_eco['annee_adhesion'])): ?>
+                    <div><strong class="text-white">Adhésion :</strong> <?php echo (int) $infos_eco['annee_adhesion']; ?><?php echo !empty($infos_eco['promotion']) ? ' • Promo ' . e($infos_eco['promotion']) : ''; ?></div>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <!-- Bio & Domaines -->
+        <?php if (!empty($infos_eco['bio']) || !empty($infos_eco['domaines_interet']) || !empty($infos_eco['lien_portfolio'])): ?>
+        <div class="mb-4">
+            <h3 class="h5 text-accent mb-2"><i class="fas fa-user-astronaut me-2"></i>Profil &amp; Domaines d'intérêt</h3>
+            <?php if (!empty($infos_eco['bio'])): ?>
+                <p class="text-secondary small mb-2"><?php echo nl2br(e($infos_eco['bio'])); ?></p>
+            <?php endif; ?>
+            <?php if (!empty($infos_eco['domaines_interet'])): ?>
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    <?php foreach (explode(',', $infos_eco['domaines_interet']) as $d): ?>
+                        <span class="badge bg-dark border border-info text-info"><?php echo e(trim($d)); ?></span>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+            <?php if (!empty($infos_eco['lien_portfolio'])): ?>
+                <div class="small">
+                    <strong class="text-white">Portfolio :</strong>
+                    <a href="<?php echo e($infos_eco['lien_portfolio']); ?>" target="_blank" rel="noopener noreferrer" class="text-accent"><?php echo e($infos_eco['lien_portfolio']); ?></a>
+                </div>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
+
+        <!-- Compétences vérifiées -->
+        <div class="mb-4">
+            <h3 class="h5 text-accent mb-3"><i class="fas fa-award me-2"></i>Compétences validées par l'administration</h3>
+            <?php if (empty($competences_valides)): ?>
+                <div class="p-3 rounded border border-secondary text-secondary small">
+                    Aucune compétence encore validée. <?php echo !empty($competences_attente) ? count($competences_attente) . ' compétence(s) en attente de validation.' : 'Ajoutez vos compétences dans votre Espace Membre.'; ?>
+                </div>
+            <?php else: ?>
+                <div class="row g-2">
+                    <?php foreach ($competences_valides as $cv): ?>
+                        <div class="col-md-6">
+                            <div class="p-3 rounded border border-info border-opacity-25 bg-dark bg-opacity-50 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="small text-accent"><?php echo e($cv['domaine']); ?></div>
+                                    <div class="fw-bold text-white"><?php echo e($cv['competence']); ?></div>
+                                </div>
+                                <div class="text-end">
+                                    <span class="badge bg-success"><?php echo e($niveaux[$cv['niveau']] ?? $cv['niveau']); ?></span>
+                                    <?php if (!empty($cv['peut_mentorer'])): ?>
+                                        <div><span class="badge bg-info text-dark mt-1">Mentor validé</span></div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <!-- Suivi des contributions vérifiées (connecté progressivement aux modules) -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-6">
+                <div class="p-3 rounded border border-secondary h-100">
+                    <h4 class="h6 text-white mb-1"><i class="fas fa-flask text-accent me-2"></i>Projets Innovation Lab</h4>
+                    <p class="small text-secondary mb-0">0 contribution enregistrée pour le moment (module Innovation Lab planifié à l'Étape 2).</p>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="p-3 rounded border border-secondary h-100">
+                    <h4 class="h6 text-white mb-1"><i class="fas fa-graduation-cap text-accent me-2"></i>Formations &amp; Présences QR</h4>
+                    <p class="small text-secondary mb-0">0 session validée pour le moment (modules Academy &amp; Présence QR planifiés aux Étapes 3 et 5).</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="alert glass-alert small mb-0">
+            <i class="fas fa-certificate text-accent me-2"></i>
+            <strong>Garantie d'authenticité :</strong> ce passeport scientifique n'affiche que les compétences et statuts réellement vérifiés et validés dans la base du CSLMDB. Les attestations officielles ne sont émises qu'une fois les critères de validation remplis.
+        </div>
+    </div>
+</div>
+
+<?php require_once 'includes/footer.php'; ?>

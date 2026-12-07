@@ -14,17 +14,12 @@
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
 require_once '../includes/cartes_membres.php';
+require_once '../includes/plateforme.php';
 
 session_start();
 
-// Authentification administrateur obligatoire
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin' || !isset($_SESSION['admin_id'])) {
-    $_SESSION['message'] = "Vous devez être connecté en tant qu'administrateur pour accéder à cette page.";
-    $_SESSION['type_message'] = "error";
-    rediriger('connexion.php');
-}
-
-cslmdb_assurer_schema_cartes($mysqli);
+cslmdb_assurer_schema_phase1($mysqli);
+cslmdb_exiger_permission('cartes');
 $admin_id = (int) $_SESSION['admin_id'];
 $csrf_token = cslmdb_csrf_token();
 
@@ -43,12 +38,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'generer_manquantes') {
         $resBatch = cslmdb_generer_cartes_membres_valides_manquantes($mysqli, $admin_id);
+        cslmdb_log_audit($mysqli, 'cartes_batch_generer', 'cartes_membres', null, 'crees=' . (int) $resBatch['crees']);
         $_SESSION['message'] = $resBatch['crees'] . " carte(s) générée(s) automatiquement pour les membres déjà validés"
             . ($resBatch['erreurs'] > 0 ? " (" . $resBatch['erreurs'] . " profil(s) incomplet(s) ignoré(s))." : ".");
         $_SESSION['type_message'] = "success";
     } elseif ($action === 'suspendre' && $membre_id > 0) {
         $motif = nettoyer($_POST['motif'] ?? '');
         if (cslmdb_suspendre_carte($mysqli, $membre_id, $motif)) {
+            cslmdb_log_audit($mysqli, 'carte_suspendre', 'membre', $membre_id, $motif);
+            cslmdb_notifier($mysqli, 'membre', $membre_id, 'carte', 'Carte numérique suspendue', $motif !== '' ? "Motif : $motif" : "Votre carte officielle a été suspendue par l'administration.", 'mon-espace.php?tab=carte');
             $_SESSION['message'] = "La carte a été suspendue. Tout scan du QR code la signalera immédiatement comme non valide.";
             $_SESSION['type_message'] = "warning";
         } else {
@@ -57,6 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'reactiver' && $membre_id > 0) {
         if (cslmdb_reactiver_carte($mysqli, $membre_id)) {
+            cslmdb_log_audit($mysqli, 'carte_reactiver', 'membre', $membre_id, '');
+            cslmdb_notifier($mysqli, 'membre', $membre_id, 'carte', 'Carte numérique réactivée', "Votre carte officielle CSLMDB est de nouveau ACTIVE.", 'mon-espace.php?tab=carte');
             $_SESSION['message'] = "La carte a été réactivée avec succès (statut ACTIF).";
             $_SESSION['type_message'] = "success";
         } else {
@@ -65,6 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'expirer' && $membre_id > 0) {
         if (cslmdb_expirer_carte($mysqli, $membre_id)) {
+            cslmdb_log_audit($mysqli, 'carte_expirer', 'membre', $membre_id, '');
             $_SESSION['message'] = "La carte a été marquée comme EXPIRÉE.";
             $_SESSION['type_message'] = "warning";
         } else {
@@ -73,6 +74,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'reediter' && $membre_id > 0) {
         if (cslmdb_reediter_carte($mysqli, $membre_id, $admin_id)) {
+            cslmdb_log_audit($mysqli, 'carte_reediter', 'membre', $membre_id, '');
+            cslmdb_notifier($mysqli, 'membre', $membre_id, 'carte', 'Carte numérique rééditée', "Votre carte officielle CSLMDB a été rééditée et actualisée.", 'mon-espace.php?tab=carte');
             $_SESSION['message'] = "Carte rééditée avec succès ! Le numéro de membre unique a été conservé à l'identique.";
             $_SESSION['type_message'] = "success";
         } else {

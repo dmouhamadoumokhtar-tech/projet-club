@@ -135,6 +135,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['demande_alumni'])) {
     } elseif (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
         $message_page = "Jeton de sécurité expiré. Veuillez recharger la page et réessayer.";
         $type_message_page = "danger";
+    } elseif (!($rl = cslmdb_rate_limit_check($mysqli, 'demande_alumni', '', 5, 1800))['ok']) {
+        $message_page = "Trop de demandes envoyées. Veuillez patienter " . (int) ceil($rl['retry_after'] / 60) . " minute(s).";
+        $type_message_page = "danger";
     } else {
         $form['prenom']               = nettoyer($_POST['prenom'] ?? '');
         $form['nom']                  = nettoyer($_POST['nom'] ?? '');

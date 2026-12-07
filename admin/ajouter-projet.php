@@ -5,15 +5,13 @@
 
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
+require_once '../includes/plateforme.php';
 require_once '../includes/config_mail.php';
 
+cslmdb_assurer_schema_phase1($mysqli);
 session_start();
 
-if (!estAdmin()) {
-    $_SESSION['message'] = "Vous devez être connecté en tant qu'administrateur pour accéder à cette page.";
-    $_SESSION['type_message'] = "error";
-    rediriger('connexion.php');
-}
+cslmdb_exiger_permission('projets');
 
 $titre = $description = '';
 $erreurs = [];
@@ -112,6 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
+            cslmdb_log_audit($mysqli, 'projet_creer', 'projets', null, $titre);
             $_SESSION['message'] = "Le projet a été ajouté avec succès." . $mail_resume;
             $_SESSION['type_message'] = "success";
             rediriger('gestion-projets.php');

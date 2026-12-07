@@ -6,14 +6,12 @@
 require_once '../includes/db.php';
 require_once '../includes/stockage.php';
 require_once '../includes/fonctions.php';
+require_once '../includes/plateforme.php';
 
+cslmdb_assurer_schema_phase1($mysqli);
 session_start();
 
-if (!estAdmin()) {
-    $_SESSION['message'] = "Vous devez être connecté en tant qu'administrateur pour accéder à cette page.";
-    $_SESSION['type_message'] = "error";
-    rediriger('connexion.php');
-}
+cslmdb_exiger_permission('infos');
 
 $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 if ($id <= 0) {
@@ -114,6 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 supprimer_media('../uploads/informations/' . basename($ancienne_image), $ancienne_image);
             }
 
+            cslmdb_log_audit($mysqli, 'info_modifier', 'informations', $id, $titre);
             $_SESSION['message'] = "L'article a été mis à jour avec succès.";
             $_SESSION['type_message'] = "success";
             rediriger('gestion-informations.php');

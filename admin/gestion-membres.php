@@ -127,6 +127,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'], $_POST['id'
                     $_SESSION['message'] = "Inscription revalidée : la carte existante n° <strong>" . e($numero_attribue) . "</strong> a été réactivée (aucun doublon créé).";
                 }
                 cslmdb_log_audit($mysqli, 'membre_valider', 'membre', $id, "carte=" . $numero_attribue);
+                cslmdb_notifier(
+                    $mysqli,
+                    'membre',
+                    $id,
+                    'compte',
+                    'Compte validé & carte officielle émise',
+                    "Félicitations ! Votre adhésion au CSLMDB est validée. Votre carte numérique n° $numero_attribue est disponible dans votre espace.",
+                    'mon-espace.php?tab=carte'
+                );
                 $_SESSION['type_message'] = "success";
             }
         } catch (Throwable $e) {

@@ -9,6 +9,8 @@
 
 require_once __DIR__ . '/stockage.php';
 require_once __DIR__ . '/cartes_membres.php';
+require_once __DIR__ . '/modules/rate_limit.php';
+require_once __DIR__ . '/modules/notifications.php';
 
 if (!function_exists('cslmdb_assurer_schema_phase1')) {
 
@@ -213,18 +215,152 @@ if (!function_exists('cslmdb_assurer_schema_phase1')) {
         } catch (Throwable $e) {
             error_log('CSLMDB phase1 settings seed error: ' . $e->getMessage());
         }
+
+        cslmdb_assurer_schema_etape1($mysqli);
     }
 
     /**
-     * Libellés lisibles des rôles administratifs CSLMDB.
+     * Migration incrémentale non destructive Étape 1 Écosystème (10 rôles, profil étendu, rate-limit, notifications, compétences, rapports).
+     */
+    function cslmdb_assurer_schema_etape1($mysqli) {
+        static $verifie_e1 = false;
+        if ($verifie_e1 || !$mysqli) {
+            return;
+        }
+        $verifie_e1 = true;
+
+        // 1. Étendre `admins` (role_admin VARCHAR(40) + membre_id)
+        try {
+            if ($resCol = $mysqli->query("SHOW COLUMNS FROM admins LIKE 'role_admin'")) {
+                $colR = $resCol->fetch_assoc();
+                if ($colR && stripos((string) ($colR['Type'] ?? ''), 'varchar') === false) {
+                    try {
+                        $mysqli->query("ALTER TABLE admins MODIFY COLUMN role_admin VARCHAR(40) NOT NULL DEFAULT 'super_admin'");
+                    } catch (Throwable $e) {
+                        error_log('CSLMDB etape1 admins.role_admin widen: ' . $e->getMessage());
+                    }
+                }
+            }
+            $colsA = [];
+            if ($resCA = $mysqli->query("SHOW COLUMNS FROM admins")) {
+                while ($r = $resCA->fetch_assoc()) {
+                    $colsA[strtolower($r['Field'])] = true;
+                }
+            }
+            if (!isset($colsA['membre_id'])) {
+                try {
+                    $mysqli->query("ALTER TABLE admins ADD COLUMN membre_id INT DEFAULT NULL AFTER commission_id");
+                } catch (Throwable $e) {
+                    error_log('CSLMDB etape1 admins.membre_id: ' . $e->getMessage());
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('CSLMDB etape1 admins check: ' . $e->getMessage());
+        }
+
+        // 2. Colonnes profil scientifique & notifications sur `membres`
+        try {
+            $colsM = [];
+            if ($resCM = $mysqli->query("SHOW COLUMNS FROM membres")) {
+                while ($r = $resCM->fetch_assoc()) {
+                    $colsM[strtolower($r['Field'])] = true;
+                }
+            }
+            $altersM = [
+                'bio'              => "ALTER TABLE membres ADD COLUMN bio TEXT DEFAULT NULL AFTER annee_adhesion",
+                'domaines_interet' => "ALTER TABLE membres ADD COLUMN domaines_interet VARCHAR(255) DEFAULT NULL AFTER bio",
+                'disponibilite'    => "ALTER TABLE membres ADD COLUMN disponibilite VARCHAR(120) DEFAULT NULL AFTER domaines_interet",
+                'lien_portfolio'   => "ALTER TABLE membres ADD COLUMN lien_portfolio VARCHAR(255) DEFAULT NULL AFTER disponibilite",
+                'notif_internes'   => "ALTER TABLE membres ADD COLUMN notif_internes TINYINT(1) NOT NULL DEFAULT 1 AFTER lien_portfolio",
+                'notif_email'      => "ALTER TABLE membres ADD COLUMN notif_email TINYINT(1) NOT NULL DEFAULT 0 AFTER notif_internes",
+                'notif_push'       => "ALTER TABLE membres ADD COLUMN notif_push TINYINT(1) NOT NULL DEFAULT 0 AFTER notif_email",
+            ];
+            foreach ($altersM as $col => $sqlA) {
+                if (!isset($colsM[$col])) {
+                    try {
+                        $mysqli->query($sqlA);
+                    } catch (Throwable $e) {
+                        error_log("CSLMDB etape1 membres.$col: " . $e->getMessage());
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('CSLMDB etape1 membres check: ' . $e->getMessage());
+        }
+
+        // 3. Nouvelles tables Étape 1
+        $ddls = [
+            "CREATE TABLE IF NOT EXISTS rate_limits (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                cle_hash VARCHAR(64) NOT NULL,
+                action VARCHAR(50) NOT NULL,
+                hits INT NOT NULL DEFAULT 1,
+                window_start DATETIME NOT NULL,
+                blocked_until DATETIME DEFAULT NULL,
+                UNIQUE KEY uniq_rl (cle_hash, action),
+                KEY idx_rl_window (window_start)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+            "CREATE TABLE IF NOT EXISTS notifications (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                destinataire_type ENUM('membre','admin') NOT NULL DEFAULT 'membre',
+                destinataire_id INT NOT NULL,
+                categorie VARCHAR(40) NOT NULL DEFAULT 'general',
+                titre VARCHAR(160) NOT NULL,
+                message TEXT NOT NULL,
+                lien VARCHAR(255) DEFAULT NULL,
+                lu TINYINT(1) NOT NULL DEFAULT 0,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_notif_dest (destinataire_type, destinataire_id, lu, created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+            "CREATE TABLE IF NOT EXISTS membre_competences (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                membre_id INT NOT NULL,
+                domaine VARCHAR(80) NOT NULL,
+                competence VARCHAR(120) NOT NULL,
+                niveau ENUM('debutant','intermediaire','avance','expert') NOT NULL DEFAULT 'intermediaire',
+                peut_mentorer TINYINT(1) NOT NULL DEFAULT 0,
+                statut_validation ENUM('en_attente','valide','refuse') NOT NULL DEFAULT 'en_attente',
+                valide_par_admin_id INT DEFAULT NULL,
+                validated_at DATETIME DEFAULT NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_mc_membre (membre_id, statut_validation),
+                KEY idx_mc_domaine (domaine, statut_validation)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+            "CREATE TABLE IF NOT EXISTS rapports_annuels (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                annee_academique VARCHAR(20) NOT NULL,
+                titre VARCHAR(160) NOT NULL,
+                resume TEXT DEFAULT NULL,
+                fichier_url VARCHAR(500) DEFAULT NULL,
+                publie TINYINT(1) NOT NULL DEFAULT 1,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_rapports_annee (annee_academique, publie)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+        ];
+        foreach ($ddls as $sql) {
+            try {
+                $mysqli->query($sql);
+            } catch (Throwable $e) {
+                error_log('CSLMDB etape1 DDL error: ' . $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * Libellés lisibles des rôles administratifs CSLMDB (10 rôles + alias rétrocompatible).
      */
     function cslmdb_roles_admin_labels() {
         return [
             'super_admin'            => 'Super Administrateur',
+            'administrateur'         => 'Administrateur',
+            'coordination'           => 'Coordination',
             'president'              => 'Président',
             'secretaire_general'     => 'Secrétaire Général',
             'tresorier'              => 'Trésorier',
+            'responsable_pole'       => 'Responsable de Pôle',
             'responsable_commission' => 'Responsable de Commission',
+            'moderateur'             => 'Modérateur',
+            'formateur'              => 'Formateur',
             'responsable_seance'     => 'Responsable de Séance',
         ];
     }
@@ -242,41 +378,66 @@ if (!function_exists('cslmdb_assurer_schema_phase1')) {
     }
 
     /**
+     * Matrice de permissions RBAC par rôle.
+     */
+    function cslmdb_role_a_permission($role, $permission) {
+        if ($role === 'super_admin') {
+            return true;
+        }
+        $matrice = [
+            'administrateur' => [
+                'dashboard', 'membres', 'membres_lecture', 'cartes', 'alumni',
+                'organisation', 'organisation_commission', 'projets', 'defis', 'academy',
+                'challenges', 'events', 'distinctions', 'presences', 'galerie', 'infos',
+                'media', 'bibliotheque', 'partenaires', 'messages', 'moderation', 'roles', 'audit',
+            ],
+            'coordination' => [
+                'dashboard', 'membres', 'membres_lecture', 'cartes', 'alumni',
+                'organisation', 'organisation_commission', 'projets', 'defis', 'academy',
+                'challenges', 'events', 'distinctions', 'presences', 'galerie', 'infos',
+                'media', 'bibliotheque', 'partenaires', 'messages', 'audit',
+            ],
+            'president' => [
+                'dashboard', 'membres', 'membres_lecture', 'cartes', 'alumni',
+                'organisation', 'organisation_commission', 'projets', 'defis', 'academy',
+                'challenges', 'events', 'distinctions', 'presences', 'galerie', 'infos',
+                'media', 'bibliotheque', 'partenaires', 'messages', 'audit',
+            ],
+            'secretaire_general' => [
+                'dashboard', 'membres', 'membres_lecture', 'cartes', 'alumni',
+                'organisation', 'organisation_commission', 'events', 'presences',
+                'infos', 'media', 'bibliotheque', 'messages', 'galerie',
+            ],
+            'tresorier' => [
+                'dashboard', 'membres', 'membres_lecture', 'cartes', 'partenaires',
+            ],
+            'responsable_pole' => [
+                'dashboard', 'organisation_commission', 'projets', 'defis', 'membres_lecture',
+            ],
+            'responsable_commission' => [
+                'dashboard', 'organisation_commission', 'projets', 'membres_lecture',
+            ],
+            'moderateur' => [
+                'dashboard', 'moderation', 'messages', 'galerie', 'membres_lecture',
+            ],
+            'formateur' => [
+                'dashboard', 'academy', 'challenges', 'bibliotheque', 'projets',
+            ],
+            'responsable_seance' => [
+                'dashboard', 'presences', 'events',
+            ],
+        ];
+        return in_array($permission, $matrice[$role] ?? [], true);
+    }
+
+    /**
      * Vérifie si l'administrateur courant possède la permission demandée.
      */
     function cslmdb_a_permission($permission) {
         if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin' || empty($_SESSION['admin_id'])) {
             return false;
         }
-        $role = cslmdb_role_admin();
-        if ($role === 'super_admin') {
-            return true;
-        }
-
-        $matrice = [
-            'president' => [
-                'dashboard', 'membres', 'membres_lecture', 'cartes', 'alumni',
-                'organisation', 'organisation_commission', 'projets', 'events',
-                'distinctions', 'presences', 'galerie', 'infos', 'messages', 'audit',
-            ],
-            'secretaire_general' => [
-                'dashboard', 'membres', 'membres_lecture', 'cartes', 'alumni',
-                'organisation', 'organisation_commission', 'events', 'presences',
-                'infos', 'messages', 'galerie',
-            ],
-            'tresorier' => [
-                'dashboard', 'membres', 'membres_lecture', 'cartes',
-            ],
-            'responsable_commission' => [
-                'dashboard', 'organisation_commission', 'projets', 'membres_lecture',
-            ],
-            'responsable_seance' => [
-                'dashboard', 'presences',
-            ],
-        ];
-
-        $autorisations = $matrice[$role] ?? [];
-        return in_array($permission, $autorisations, true);
+        return cslmdb_role_a_permission(cslmdb_role_admin(), $permission);
     }
 
     /**
@@ -513,6 +674,36 @@ if (!function_exists('cslmdb_assurer_schema_phase1')) {
             'evenement'   => ['label' => 'Événement',   'badge' => 'primary',           'icon' => 'fa-calendar-star'],
             'realisation' => ['label' => 'Réalisation', 'badge' => 'success',           'icon' => 'fa-trophy'],
             'partenariat' => ['label' => 'Partenariat', 'badge' => 'secondary',         'icon' => 'fa-handshake'],
+        ];
+    }
+
+    /**
+     * Les 13 domaines scientifiques & technologiques officiels de l'écosystème CSLMDB.
+     */
+    function cslmdb_domaines_scientifiques() {
+        return [
+            'Intelligence artificielle',
+            'Programmation',
+            'Robotique',
+            'Électronique',
+            'Mathématiques',
+            'Physique',
+            'Chimie',
+            'SVT',
+            'Agriculture',
+            'Environnement',
+            'SIG',
+            'Énergie',
+            'Entrepreneuriat',
+        ];
+    }
+
+    function cslmdb_niveaux_competence() {
+        return [
+            'debutant'      => 'Débutant',
+            'intermediaire' => 'Intermédiaire',
+            'avance'        => 'Avancé',
+            'expert'        => 'Expert',
         ];
     }
 }

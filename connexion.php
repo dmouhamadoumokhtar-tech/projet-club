@@ -5,12 +5,14 @@
 
 require_once 'includes/db.php';
 require_once 'includes/fonctions.php';
+require_once 'includes/plateforme.php';
 
+cslmdb_assurer_schema_phase1($mysqli);
 session_start();
 
 $redirect_demande = trim((string) ($_POST['redirect'] ?? $_GET['redirect'] ?? ''));
 $redirect_valide = '';
-if (in_array($redirect_demande, ['annuaire.php', 'mon-espace.php', 'organisation.php'], true)
+if (in_array($redirect_demande, ['annuaire.php', 'mon-espace.php', 'organisation.php', 'passeport-scientifique.php'], true)
     || preg_match('/^commission\.php\?slug=[a-z0-9-]+$/i', $redirect_demande)) {
     $redirect_valide = $redirect_demande;
 }
@@ -34,6 +36,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($identifiant === '' || $mot_de_passe === '') {
         $erreur = "Tous les champs sont obligatoires.";
     } else {
+        $rl = cslmdb_rate_limit_check($mysqli, 'login_membre', '', 10, 900);
+        if (!$rl['ok']) {
+            $erreur = "Trop de tentatives de connexion. Veuillez patienter " . (int) ceil($rl['retry_after'] / 60) . " minute(s).";
+        } else {
         try {
             $tel_norm = normaliserTelephone($identifiant);
             $stmt = $mysqli->prepare("
@@ -47,6 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $membre = $stmt->get_result()->fetch_assoc();
 
             if ($membre && password_verify($mot_de_passe, $membre['mot_de_passe'])) {
+                cslmdb_rate_limit_reset($mysqli, 'login_membre', '');
                 session_regenerate_id(true);
                 $_SESSION['utilisateur_id'] = (int) $membre['id'];
                 $_SESSION['role'] = 'membre';
@@ -58,6 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $e) {
             error_log('CSLMDB login error: ' . $e->getMessage());
             $erreur = "Une erreur technique est survenue. Veuillez réessayer.";
+        }
         }
     }
 }

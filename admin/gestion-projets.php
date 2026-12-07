@@ -5,14 +5,12 @@
 
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
+require_once '../includes/plateforme.php';
 
+cslmdb_assurer_schema_phase1($mysqli);
 session_start();
 
-if (!estAdmin()) {
-    $_SESSION['message'] = "Vous devez être connecté en tant qu'administrateur pour accéder à cette page.";
-    $_SESSION['type_message'] = "error";
-    rediriger('connexion.php');
-}
+cslmdb_exiger_permission('projets');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'supprimer') {
     if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
@@ -28,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'suppr
             $stmt->bind_param("i", $id);
             $stmt->execute();
 
+            cslmdb_log_audit($mysqli, 'projet_supprimer', 'projets', $id, '');
             $_SESSION['message'] = "Le projet a été supprimé avec succès.";
             $_SESSION['type_message'] = "success";
         } catch (Throwable $e) {

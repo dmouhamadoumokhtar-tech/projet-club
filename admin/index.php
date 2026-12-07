@@ -38,15 +38,17 @@ $stmt = $mysqli->prepare("SELECT COUNT(*) FROM messages_contact WHERE lu = 0");
 $stmt->execute();
 $nombre_messages_non_lus = $stmt->get_result()->fetch_row()[0];
 
-// Statistiques Phase 1 (Alumni, Commissions, Journal d'audit)
+// Statistiques Phase 1 (Alumni, Commissions, Compétences, Journal d'audit)
 $nb_alumni_valides = 0;
 $nb_alumni_attente = 0;
 $nb_commissions_actives = 0;
+$nb_comp_attente = 0;
 $derniers_audits = [];
 try {
     $nb_alumni_valides = (int) $mysqli->query("SELECT COUNT(*) FROM alumni_profiles WHERE statut = 'valide'")->fetch_row()[0];
     $nb_alumni_attente = (int) $mysqli->query("SELECT COUNT(*) FROM alumni_profiles WHERE statut = 'en_attente'")->fetch_row()[0];
     $nb_commissions_actives = (int) $mysqli->query("SELECT COUNT(*) FROM commissions WHERE actif = 1")->fetch_row()[0];
+    $nb_comp_attente = (int) $mysqli->query("SELECT COUNT(*) FROM membre_competences WHERE statut_validation = 'en_attente'")->fetch_row()[0];
     if ($resAud = $mysqli->query("SELECT action, entity_type, entity_id, details, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 5")) {
         $derniers_audits = $resAud->fetch_all(MYSQLI_ASSOC);
     }
@@ -231,6 +233,13 @@ require_once '../includes/header.php';
             <div class="col-md-4 mb-2">
                 <a href="gestion-organisation.php" class="btn btn-outline-primary d-flex align-items-center justify-content-center gap-2 w-100 py-3">
                     <i class="fas fa-sitemap"></i> Commissions &amp; Bureau (<?php echo $nb_commissions_actives; ?>)
+                </a>
+            </div>
+            <?php endif; ?>
+            <?php if (cslmdb_a_permission('roles') || cslmdb_a_permission('audit') || cslmdb_a_permission('membres')): ?>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-roles.php" class="btn btn-outline-primary d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-user-shield"></i> Rôles, Compétences &amp; Audit<?php echo $nb_comp_attente > 0 ? ' (' . $nb_comp_attente . ' en attente)' : ''; ?>
                 </a>
             </div>
             <?php endif; ?>

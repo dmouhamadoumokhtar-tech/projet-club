@@ -5,9 +5,11 @@
 
 require_once 'includes/db.php';
 require_once 'includes/fonctions.php';
+require_once 'includes/plateforme.php';
 require_once 'includes/config_mail.php';
 require_once 'includes/SMTPMailer.php';
 
+cslmdb_assurer_schema_phase1($mysqli);
 session_start();
 
 // Rediriger si déjà connecté
@@ -43,6 +45,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $type_message = "danger";
     } elseif (empty($email) || !estEmailValide($email)) {
         $message = "Veuillez entrer une adresse email valide.";
+        $type_message = "danger";
+    } elseif (!($rl = cslmdb_rate_limit_check($mysqli, 'pwd_reset', '', 5, 900))['ok']) {
+        $message = "Trop de demandes de réinitialisation. Veuillez patienter " . (int) ceil($rl['retry_after'] / 60) . " minute(s).";
         $type_message = "danger";
     } else {
         try {
