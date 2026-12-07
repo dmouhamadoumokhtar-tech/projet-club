@@ -269,11 +269,14 @@ require_once 'includes/header.php';
                 <a href="devenir-membre.php" class="btn btn-accent btn-lg px-4 rounded-pill">
                     <i class="fas fa-user-plus me-2"></i>Devenir membre
                 </a>
-                <a href="a-propos.php" class="btn btn-glass btn-lg px-4 rounded-pill">
-                    <i class="fas fa-info-circle me-2"></i>À propos du CSLMDB
+                <a href="academy.php" class="btn btn-glass btn-lg px-4 rounded-pill">
+                    <i class="fas fa-graduation-cap me-2"></i>CSLMDB Academy
                 </a>
-                <a href="contact.php" class="btn btn-glass btn-lg px-4 rounded-pill">
-                    <i class="fas fa-handshake me-2"></i>Proposer un partenariat
+                <a href="impact.php" class="btn btn-glass btn-lg px-4 rounded-pill">
+                    <i class="fas fa-chart-line me-2"></i>Observatoire Impact 2030
+                </a>
+                <a href="partenaires.php" class="btn btn-glass btn-lg px-4 rounded-pill">
+                    <i class="fas fa-handshake me-2"></i>Rejoindre le Réseau
                 </a>
             </div>
         </div>

@@ -105,6 +105,34 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('roles') || cslmdb_a_permission('audit') || cslmdb_a_permission('membres')): ?>
                         <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-roles', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-roles.php">Rôles &amp; Audit</a></li>
                     <?php endif; ?>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="adminEcoDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Modules +
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end" aria-labelledby="adminEcoDropdown">
+                            <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('academy') || cslmdb_a_permission('challenges')): ?>
+                                <li><a class="dropdown-item" href="<?php echo $prefixe_chemin; ?>admin/gestion-academy.php"><i class="fas fa-graduation-cap me-2 text-info"></i>Academy &amp; Challenges</a></li>
+                            <?php endif; ?>
+                            <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('events')): ?>
+                                <li><a class="dropdown-item" href="<?php echo $prefixe_chemin; ?>admin/gestion-agenda.php"><i class="fas fa-calendar-check me-2 text-info"></i>Agenda &amp; Événements</a></li>
+                            <?php endif; ?>
+                            <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('presences')): ?>
+                                <li><a class="dropdown-item" href="<?php echo $prefixe_chemin; ?>admin/gestion-presences.php"><i class="fas fa-qrcode me-2 text-info"></i>Présences QR</a></li>
+                            <?php endif; ?>
+                            <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('distinctions')): ?>
+                                <li><a class="dropdown-item" href="<?php echo $prefixe_chemin; ?>admin/gestion-palmares.php"><i class="fas fa-medal me-2 text-warning"></i>Palmarès &amp; Distinctions</a></li>
+                            <?php endif; ?>
+                            <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('moderation')): ?>
+                                <li><a class="dropdown-item" href="<?php echo $prefixe_chemin; ?>admin/gestion-communaute.php"><i class="fas fa-shield-alt me-2 text-danger"></i>Modération &amp; Mentors</a></li>
+                            <?php endif; ?>
+                            <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('media') || cslmdb_a_permission('bibliotheque')): ?>
+                                <li><a class="dropdown-item" href="<?php echo $prefixe_chemin; ?>admin/gestion-media-biblio.php"><i class="fas fa-book-open me-2 text-info"></i>Media &amp; Bibliothèque</a></li>
+                            <?php endif; ?>
+                            <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('partenaires')): ?>
+                                <li><a class="dropdown-item" href="<?php echo $prefixe_chemin; ?>admin/gestion-partenaires.php"><i class="fas fa-network-wired me-2 text-info"></i>Réseau &amp; Partenaires</a></li>
+                            <?php endif; ?>
+                        </ul>
+                    </li>
                     <li class="nav-item"><a class="nav-link text-info" href="<?php echo $prefixe_chemin; ?>index.php" title="Voir le site public"><i class="fas fa-globe"></i></a></li>
                     <li class="nav-item"><a class="nav-link text-danger" href="<?php echo $prefixe_chemin; ?>admin/deconnexion.php" title="Déconnexion"><i class="fas fa-power-off"></i></a></li>
                 </ul>
@@ -131,8 +159,10 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
 
                 <div class="collapse navbar-collapse" id="navbarMain">
                     <?php
-                    $leClubActif = in_array($page_active, ['a-propos', 'annuaire', 'alumni', 'organisation', 'commission'], true);
-                    $innovActif  = in_array($page_active, ['projets', 'defis-senegal', 'equipes'], true);
+                    $leClubActif    = in_array($page_active, ['a-propos', 'annuaire', 'alumni', 'organisation', 'commission', 'galerie', 'informations'], true);
+                    $innovActif     = in_array($page_active, ['projets', 'defis-senegal', 'equipes', 'impact', 'palmares'], true);
+                    $apprendreActif = in_array($page_active, ['academy', 'challenges', 'agenda', 'bibliotheque'], true);
+                    $commActif      = in_array($page_active, ['forum', 'mentorat', 'media', 'partenaires', 'contact'], true);
                     ?>
                     <ul class="navbar-nav mx-auto mb-2 mb-lg-0 nav-pills-glass">
                         <li class="nav-item">
@@ -147,6 +177,9 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
                                 <li><a class="dropdown-item <?php echo getClasseActive('annuaire', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>annuaire.php"><i class="fas fa-address-book me-2 text-accent"></i>Annuaire des membres<?php if (!estConnecte()): ?> <i class="fas fa-lock ms-1 small opacity-75"></i><?php endif; ?></a></li>
                                 <li><a class="dropdown-item <?php echo getClasseActive('alumni', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>alumni.php"><i class="fas fa-user-graduate me-2 text-accent"></i>Nos Alumni &amp; Histoire</a></li>
                                 <li><a class="dropdown-item <?php echo ($page_active === 'organisation' || $page_active === 'commission') ? 'active' : ''; ?>" href="<?php echo $prefixe_chemin; ?>organisation.php"><i class="fas fa-sitemap me-2 text-accent"></i>Organisation &amp; Commissions</a></li>
+                                <li><hr class="dropdown-divider border-secondary opacity-25"></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('galerie', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>galerie.php"><i class="fas fa-images me-2 text-accent"></i>Galerie</a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('informations', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>informations.php"><i class="fas fa-newspaper me-2 text-accent"></i>Actualités &amp; Infos</a></li>
                             </ul>
                         </li>
                         <li class="nav-item dropdown">
@@ -157,16 +190,34 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
                                 <li><a class="dropdown-item <?php echo getClasseActive('projets', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>projets.php"><i class="fas fa-flask me-2 text-accent"></i>Innovation Lab (Projets)</a></li>
                                 <li><a class="dropdown-item <?php echo getClasseActive('defis-senegal', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>defis-senegal.php"><i class="fas fa-flag me-2 text-accent"></i>12 Problèmes du Sénégal</a></li>
                                 <li><a class="dropdown-item <?php echo getClasseActive('equipes', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>equipes.php"><i class="fas fa-users me-2 text-accent"></i>Binômes &amp; Équipes<?php if (!estConnecte()): ?> <i class="fas fa-lock ms-1 small opacity-75"></i><?php endif; ?></a></li>
+                                <li><hr class="dropdown-divider border-secondary opacity-25"></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('palmares', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>palmares.php"><i class="fas fa-medal me-2 text-warning"></i>Palmarès &amp; Distinctions</a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('impact', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>impact.php"><i class="fas fa-chart-line me-2 text-accent"></i>Observatoire Impact 2030</a></li>
                             </ul>
                         </li>
-                        <li class="nav-item">
-                            <a class="nav-link <?php echo getClasseActive('galerie', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>galerie.php">Galerie</a>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle <?php echo $apprendreActif ? 'active' : ''; ?>" href="#" id="navApprendreDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                Apprendre
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-glass" aria-labelledby="navApprendreDropdown">
+                                <li><a class="dropdown-item <?php echo getClasseActive('academy', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>academy.php"><i class="fas fa-graduation-cap me-2 text-accent"></i>CSLMDB Academy</a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('challenges', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>challenges.php"><i class="fas fa-trophy me-2 text-warning"></i>Challenges &amp; Quiz</a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('agenda', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>agenda.php"><i class="fas fa-calendar-alt me-2 text-accent"></i>Agenda &amp; Événements</a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('bibliotheque', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>bibliotheque.php"><i class="fas fa-book-reader me-2 text-accent"></i>Bibliothèque scientifique</a></li>
+                            </ul>
                         </li>
-                        <li class="nav-item">
-                            <a class="nav-link <?php echo getClasseActive('informations', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>informations.php">Infos</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link <?php echo getClasseActive('contact', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>contact.php">Contact</a>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle <?php echo $commActif ? 'active' : ''; ?>" href="#" id="navCommDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                Communauté
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-glass" aria-labelledby="navCommDropdown">
+                                <li><a class="dropdown-item <?php echo getClasseActive('forum', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>forum.php"><i class="fas fa-comments me-2 text-accent"></i>Forum d'entraide</a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('mentorat', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>mentorat.php"><i class="fas fa-hands-helping me-2 text-accent"></i>Mentorat<?php if (!estConnecte()): ?> <i class="fas fa-lock ms-1 small opacity-75"></i><?php endif; ?></a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('media', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>media.php"><i class="fas fa-broadcast-tower me-2 text-accent"></i>CSLMDB Media (FR/Wolof)</a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('partenaires', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>partenaires.php"><i class="fas fa-network-wired me-2 text-accent"></i>Réseau National &amp; Partenaires</a></li>
+                                <li><hr class="dropdown-divider border-secondary opacity-25"></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('contact', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>contact.php"><i class="fas fa-envelope me-2 text-accent"></i>Contact</a></li>
+                            </ul>
                         </li>
                     </ul>
 

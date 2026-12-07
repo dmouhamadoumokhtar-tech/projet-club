@@ -13,18 +13,30 @@ $footer_prefixe = (strpos((string) ($_SERVER['PHP_SELF'] ?? ''), 'admin/') !== f
                 </div>
                 <div class="col-md-4 mb-3">
                     <h5>Navigation</h5>
-                    <ul class="list-unstyled small mb-0">
-                        <li><a href="<?php echo $footer_prefixe; ?>a-propos.php" class="text-muted text-decoration-none">À propos &amp; Vision 2030</a></li>
-                        <li><a href="<?php echo $footer_prefixe; ?>annuaire.php" class="text-muted text-decoration-none">Annuaire des membres</a></li>
-                        <li><a href="<?php echo $footer_prefixe; ?>alumni.php" class="text-muted text-decoration-none">Nos Alumni &amp; Histoire</a></li>
-                        <li><a href="<?php echo $footer_prefixe; ?>organisation.php" class="text-muted text-decoration-none">Organisation &amp; Commissions</a></li>
-                        <li><a href="<?php echo $footer_prefixe; ?>projets.php" class="text-muted text-decoration-none">Innovation Lab (Projets)</a></li>
-                        <li><a href="<?php echo $footer_prefixe; ?>defis-senegal.php" class="text-muted text-decoration-none">12 Problèmes du Sénégal</a></li>
-                        <li><a href="<?php echo $footer_prefixe; ?>equipes.php" class="text-muted text-decoration-none">Binômes &amp; Équipes</a></li>
-                        <li><a href="<?php echo $footer_prefixe; ?>galerie.php" class="text-muted text-decoration-none">Galerie</a></li>
-                        <li><a href="<?php echo $footer_prefixe; ?>informations.php" class="text-muted text-decoration-none">Informations</a></li>
-                        <li><a href="<?php echo $footer_prefixe; ?>devenir-membre.php" class="text-muted text-decoration-none">Devenir membre</a></li>
-                    </ul>
+                    <div class="row">
+                        <div class="col-6">
+                            <ul class="list-unstyled small mb-0">
+                                <li><a href="<?php echo $footer_prefixe; ?>a-propos.php" class="text-muted text-decoration-none">À propos &amp; Vision 2030</a></li>
+                                <li><a href="<?php echo $footer_prefixe; ?>annuaire.php" class="text-muted text-decoration-none">Annuaire des membres</a></li>
+                                <li><a href="<?php echo $footer_prefixe; ?>alumni.php" class="text-muted text-decoration-none">Nos Alumni &amp; Histoire</a></li>
+                                <li><a href="<?php echo $footer_prefixe; ?>organisation.php" class="text-muted text-decoration-none">Organisation &amp; Commissions</a></li>
+                                <li><a href="<?php echo $footer_prefixe; ?>projets.php" class="text-muted text-decoration-none">Innovation Lab</a></li>
+                                <li><a href="<?php echo $footer_prefixe; ?>defis-senegal.php" class="text-muted text-decoration-none">12 Problèmes du Sénégal</a></li>
+                                <li><a href="<?php echo $footer_prefixe; ?>palmares.php" class="text-muted text-decoration-none">Palmarès &amp; Distinctions</a></li>
+                            </ul>
+                        </div>
+                        <div class="col-6">
+                            <ul class="list-unstyled small mb-0">
+                                <li><a href="<?php echo $footer_prefixe; ?>academy.php" class="text-muted text-decoration-none">CSLMDB Academy</a></li>
+                                <li><a href="<?php echo $footer_prefixe; ?>challenges.php" class="text-muted text-decoration-none">Challenges &amp; Quiz</a></li>
+                                <li><a href="<?php echo $footer_prefixe; ?>agenda.php" class="text-muted text-decoration-none">Agenda &amp; Événements</a></li>
+                                <li><a href="<?php echo $footer_prefixe; ?>forum.php" class="text-muted text-decoration-none">Forum scientifique</a></li>
+                                <li><a href="<?php echo $footer_prefixe; ?>bibliotheque.php" class="text-muted text-decoration-none">Bibliothèque</a></li>
+                                <li><a href="<?php echo $footer_prefixe; ?>impact.php" class="text-muted text-decoration-none">Observatoire Impact</a></li>
+                                <li><a href="<?php echo $footer_prefixe; ?>partenaires.php" class="text-muted text-decoration-none">Réseau &amp; Partenaires</a></li>
+                            </ul>
+                        </div>
+                    </div>
                 </div>
                 <div class="col-md-4 mb-3">
                     <h5>Contact</h5>

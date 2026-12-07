@@ -10,10 +10,12 @@
 require_once 'includes/db.php';
 require_once 'includes/fonctions.php';
 require_once 'includes/plateforme.php';
+require_once 'includes/modules/etape4_communaute_mentorat.php';
 
 session_start();
 
 cslmdb_assurer_schema_phase1($mysqli);
+cslmdb_assurer_schema_etape4($mysqli);
 
 $csrf_token = cslmdb_csrf_token();
 $message_page = '';
@@ -55,6 +57,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['modifier_alumni_token
         $profession   = nettoyer($_POST['profession'] ?? '');
         $realisations = trim((string) ($_POST['realisations'] ?? ''));
         $temoignage   = trim((string) ($_POST['temoignage'] ?? ''));
+        $competences  = trim((string) ($_POST['competences'] ?? ''));
+        $dispo_mentor = isset($_POST['disponible_mentorat']) ? 1 : 0;
+        $dispo_interv = isset($_POST['disponible_interventions']) ? 1 : 0;
 
         $aff_etab     = isset($_POST['afficher_etablissement']) ? 1 : 0;
         $aff_prof     = isset($_POST['afficher_profession']) ? 1 : 0;
@@ -84,15 +89,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['modifier_alumni_token
                         SET prenom = ?, nom = ?, photo = ?, promotion = ?, annee_adhesion = ?,
                             ancienne_fonction = ?, parcours_academique = ?, etablissement_actuel = ?,
                             profession = ?, realisations = ?, temoignage = ?,
+                            competences = ?, disponible_mentorat = ?, disponible_interventions = ?,
                             afficher_etablissement = ?, afficher_profession = ?, afficher_parcours = ?, afficher_photo = ?,
                             updated_at = NOW()
                         WHERE id = ?
                     ");
                     $aid = (int) $alumni_a_editer['id'];
                     $stmtUp->bind_param(
-                        "ssssissssssiiiii",
+                        "ssssisssssssiiiiiii",
                         $prenom, $nom, $photo_finale, $promotion, $annee_adh_val,
                         $anc_fonction, $parcours, $etablissement, $profession, $realisations, $temoignage,
+                        $competences, $dispo_mentor, $dispo_interv,
                         $aff_etab, $aff_prof, $aff_parcours, $aff_photo, $aid
                     );
                     $stmtUp->execute();
@@ -124,7 +131,8 @@ $form = [
     'prenom' => '', 'nom' => '', 'email' => '', 'telephone' => '',
     'promotion' => '', 'annee_adhesion' => '', 'ancienne_fonction' => '',
     'parcours_academique' => '', 'etablissement_actuel' => '', 'profession' => '',
-    'realisations' => '', 'temoignage' => '',
+    'realisations' => '', 'temoignage' => '', 'competences' => '',
+    'disponible_mentorat' => 0, 'disponible_interventions' => 0,
     'afficher_etablissement' => 1, 'afficher_profession' => 1, 'afficher_parcours' => 1, 'afficher_photo' => 1,
 ];
 
@@ -151,6 +159,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['demande_alumni'])) {
         $form['profession']           = nettoyer($_POST['profession'] ?? '');
         $form['realisations']         = trim((string) ($_POST['realisations'] ?? ''));
         $form['temoignage']           = trim((string) ($_POST['temoignage'] ?? ''));
+        $form['competences']          = trim((string) ($_POST['competences'] ?? ''));
+        $form['disponible_mentorat']  = isset($_POST['disponible_mentorat']) ? 1 : 0;
+        $form['disponible_interventions'] = isset($_POST['disponible_interventions']) ? 1 : 0;
 
         $form['afficher_etablissement'] = isset($_POST['afficher_etablissement']) ? 1 : 0;
         $form['afficher_profession']    = isset($_POST['afficher_profession']) ? 1 : 0;
@@ -211,14 +222,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['demande_alumni'])) {
                     INSERT INTO alumni_profiles
                         (membre_id, prenom, nom, email, telephone, photo, promotion, annee_adhesion,
                          ancienne_fonction, parcours_academique, etablissement_actuel, profession,
-                         realisations, temoignage, afficher_etablissement, afficher_profession,
+                         realisations, temoignage, competences, disponible_mentorat, disponible_interventions,
+                         afficher_etablissement, afficher_profession,
                          afficher_parcours, afficher_photo, statut, edit_token, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, NOW())
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, NOW())
                 ");
                 $email_val = $form['email'] !== '' ? $form['email'] : null;
                 $tel_val   = $form['telephone'] !== '' ? normaliserTelephone($form['telephone']) : null;
                 $stmtIns->bind_param(
-                    "issssssissssssiiiis",
+                    "issssssisssssssiiiiiis",
                     $membre_id_lie,
                     $form['prenom'],
                     $form['nom'],
@@ -233,6 +245,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['demande_alumni'])) {
                     $form['profession'],
                     $form['realisations'],
                     $form['temoignage'],
+                    $form['competences'],
+                    $form['disponible_mentorat'],
+                    $form['disponible_interventions'],
                     $form['afficher_etablissement'],
                     $form['afficher_profession'],
                     $form['afficher_parcours'],
@@ -294,6 +309,7 @@ try {
     $resVed = $mysqli->query("
         SELECT a.id, a.prenom, a.nom, a.photo, m.photo AS membre_photo, a.promotion, a.annee_adhesion, a.ancienne_fonction,
                a.parcours_academique, a.etablissement_actuel, a.profession, a.realisations, a.temoignage,
+               a.competences, a.disponible_mentorat, a.disponible_interventions,
                a.afficher_etablissement, a.afficher_profession, a.afficher_parcours, a.afficher_photo, a.mis_en_avant
         FROM alumni_profiles a
         LEFT JOIN membres m ON m.id = a.membre_id
@@ -309,6 +325,7 @@ try {
     $sqlA = "
         SELECT a.id, a.prenom, a.nom, a.photo, m.photo AS membre_photo, a.promotion, a.annee_adhesion, a.ancienne_fonction,
                a.parcours_academique, a.etablissement_actuel, a.profession, a.realisations, a.temoignage,
+               a.competences, a.disponible_mentorat, a.disponible_interventions,
                a.afficher_etablissement, a.afficher_profession, a.afficher_parcours, a.afficher_photo, a.mis_en_avant
         FROM alumni_profiles a
         LEFT JOIN membres m ON m.id = a.membre_id
@@ -453,6 +470,21 @@ require_once 'includes/header.php';
                 <div class="col-12">
                     <label class="form-label text-accent small fw-bold">Témoignage / Message aux nouveaux membres</label>
                     <textarea name="temoignage" rows="3" class="form-control form-control-glass"><?php echo e($alumni_a_editer['temoignage'] ?? ''); ?></textarea>
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label text-accent small fw-bold">Compétences &amp; Domaines d'accompagnement</label>
+                    <input type="text" name="competences" class="form-control form-control-glass" value="<?php echo e($alumni_a_editer['competences'] ?? ''); ?>" placeholder="Ex: IA, Python, Génie Civil, Prépa Sciences...">
+                    <div class="d-flex flex-wrap gap-4 mt-2">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="ed_dispo_mentor" name="disponible_mentorat" <?php echo !empty($alumni_a_editer['disponible_mentorat']) ? 'checked' : ''; ?>>
+                            <label class="form-check-label small" for="ed_dispo_mentor">Disponible pour mentorer</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="ed_dispo_interv" name="disponible_interventions" <?php echo !empty($alumni_a_editer['disponible_interventions']) ? 'checked' : ''; ?>>
+                            <label class="form-check-label small" for="ed_dispo_interv">Disponible pour ateliers / conférences</label>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="col-12">
@@ -647,6 +679,21 @@ require_once 'includes/header.php';
                                 <strong class="text-accent">Distinctions / Réalisations :</strong> <?php echo nl2br(e($al['realisations'])); ?>
                             </div>
                         <?php endif; ?>
+                        <?php if (!empty($al['competences'])): ?>
+                            <div class="small text-info mt-2">
+                                <strong>Compétences :</strong> <?php echo e($al['competences']); ?>
+                            </div>
+                        <?php endif; ?>
+                        <?php if (!empty($al['disponible_mentorat']) || !empty($al['disponible_interventions'])): ?>
+                            <div class="d-flex flex-wrap gap-1 mt-2">
+                                <?php if (!empty($al['disponible_mentorat'])): ?>
+                                    <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25"><i class="fas fa-hands-helping me-1"></i>Mentor disponible</span>
+                                <?php endif; ?>
+                                <?php if (!empty($al['disponible_interventions'])): ?>
+                                    <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25"><i class="fas fa-microphone me-1"></i>Conférences / Ateliers</span>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <?php endforeach; ?>
@@ -769,6 +816,20 @@ require_once 'includes/header.php';
                 <div class="col-md-8">
                     <label class="form-label text-accent small fw-bold">Témoignage / Message aux nouveaux membres</label>
                     <textarea name="temoignage" rows="2" class="form-control form-control-glass" placeholder="Votre message ou conseil pour les élèves actuels du club..."><?php echo e($form['temoignage']); ?></textarea>
+                </div>
+                <div class="col-12">
+                    <label class="form-label text-accent small fw-bold">Compétences clés &amp; Disponibilités (mentorat / conférences)</label>
+                    <input type="text" name="competences" class="form-control form-control-glass mb-2" value="<?php echo e($form['competences']); ?>" placeholder="Ex: Programmation, Mathématiques, Énergies renouvelables...">
+                    <div class="d-flex flex-wrap gap-4">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="req_dispo_mentor" name="disponible_mentorat" <?php echo !empty($form['disponible_mentorat']) ? 'checked' : ''; ?>>
+                            <label class="form-check-label small" for="req_dispo_mentor">Disponible pour mentorer un membre</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="req_dispo_interv" name="disponible_interventions" <?php echo !empty($form['disponible_interventions']) ? 'checked' : ''; ?>>
+                            <label class="form-check-label small" for="req_dispo_interv">Disponible pour intervenir lors d'ateliers / conférences</label>
+                        </div>
+                    </div>
                 </div>
                 <?php
                 $alumni_form_photo_membre = null;

@@ -256,9 +256,58 @@ require_once '../includes/header.php';
             <?php endif; ?>
             <div class="col-md-4 mb-2">
                 <a href="../annuaire.php" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary d-flex align-items-center justify-content-center gap-2 w-100 py-3">
-                    <i class="fas fa-address-book"></i> Voir l'annuaire public
+                    <i class="fas fa-address-book"></i> Voir l'annuaire
                 </a>
             </div>
+            <?php if (cslmdb_a_permission('academy') || cslmdb_a_permission('challenges')): ?>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-academy.php" class="btn btn-outline-info d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-graduation-cap"></i> Academy &amp; Challenges
+                </a>
+            </div>
+            <?php endif; ?>
+            <?php if (cslmdb_a_permission('events')): ?>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-agenda.php" class="btn btn-outline-info d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-calendar-check"></i> Agenda &amp; Événements
+                </a>
+            </div>
+            <?php endif; ?>
+            <?php if (cslmdb_a_permission('presences')): ?>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-presences.php" class="btn btn-outline-success d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-qrcode"></i> Présences QR
+                </a>
+            </div>
+            <?php endif; ?>
+            <?php if (cslmdb_a_permission('distinctions')): ?>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-palmares.php" class="btn btn-outline-warning d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-medal"></i> Palmarès &amp; Prix
+                </a>
+            </div>
+            <?php endif; ?>
+            <?php if (cslmdb_a_permission('moderation')): ?>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-communaute.php" class="btn btn-outline-danger d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-shield-alt"></i> Modération Forum/Mentors
+                </a>
+            </div>
+            <?php endif; ?>
+            <?php if (cslmdb_a_permission('media') || cslmdb_a_permission('bibliotheque')): ?>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-media-biblio.php" class="btn btn-outline-info d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-book-open"></i> Media &amp; Bibliothèque
+                </a>
+            </div>
+            <?php endif; ?>
+            <?php if (cslmdb_a_permission('partenaires')): ?>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-partenaires.php" class="btn btn-outline-info d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-network-wired"></i> Réseau &amp; Partenaires
+                </a>
+            </div>
+            <?php endif; ?>
             <?php if ($nombre_candidatures_attente > 0): ?>
                 <div class="col-md-6 mb-2">
                     <a href="gestion-membres.php?tab=attente" class="btn btn-success d-flex align-items-center justify-content-center gap-2 w-100 py-3">

@@ -384,3 +384,288 @@ CREATE TABLE IF NOT EXISTS defi_soumissions (
   KEY idx_ds_defi (defi_id, statut),
   KEY idx_ds_porteur (porteur_membre_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- Étapes 3 à 6 : Formations Academy, Challenges, Agenda, Forum, Mentorat, Présences QR, Palmarès, Media, Bibliothèque & Partenaires
+CREATE TABLE IF NOT EXISTS formations (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  titre VARCHAR(220) NOT NULL,
+  slug VARCHAR(190) NOT NULL UNIQUE,
+  domaine VARCHAR(80) NOT NULL DEFAULT 'programmation',
+  niveau VARCHAR(30) NOT NULL DEFAULT 'debutant',
+  description TEXT NULL,
+  objectifs TEXT NULL,
+  programme TEXT NULL,
+  formateur_nom VARCHAR(160) NULL,
+  duree VARCHAR(80) NULL,
+  lieu VARCHAR(160) NULL,
+  date_debut DATETIME NULL,
+  date_fin DATETIME NULL,
+  ressource_url VARCHAR(500) NULL,
+  ressource_fichier VARCHAR(255) NULL,
+  quiz_json LONGTEXT NULL,
+  places_max INT NOT NULL DEFAULT 0,
+  statut VARCHAR(30) NOT NULL DEFAULT 'ouverte',
+  cree_par INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS academy_inscriptions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  formation_id INT NOT NULL,
+  membre_id INT NOT NULL,
+  statut VARCHAR(30) NOT NULL DEFAULT 'inscrit',
+  progression_pct TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  quiz_score INT NULL,
+  quiz_total INT NULL,
+  attestation_code VARCHAR(80) NULL,
+  date_inscription TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  date_completion DATETIME NULL,
+  UNIQUE KEY uniq_formation_membre (formation_id, membre_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS challenges (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  titre VARCHAR(220) NOT NULL,
+  slug VARCHAR(190) NOT NULL UNIQUE,
+  type_challenge VARCHAR(40) NOT NULL DEFAULT 'quiz',
+  domaine VARCHAR(80) NOT NULL DEFAULT 'sciences',
+  description TEXT NULL,
+  reglement TEXT NULL,
+  questions_json LONGTEXT NULL,
+  points_max INT NOT NULL DEFAULT 10,
+  badge_recompense VARCHAR(120) NULL,
+  date_debut DATETIME NULL,
+  date_fin DATETIME NULL,
+  statut VARCHAR(30) NOT NULL DEFAULT 'ouvert',
+  cree_par INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS challenge_soumissions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  challenge_id INT NOT NULL,
+  membre_id INT NOT NULL,
+  reponses_json LONGTEXT NULL,
+  reponse_texte TEXT NULL,
+  lien_prototype VARCHAR(500) NULL,
+  score_obtenu INT NULL,
+  score_max INT NOT NULL DEFAULT 0,
+  statut VARCHAR(30) NOT NULL DEFAULT 'soumis',
+  commentaire_jury TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_challenge_membre (challenge_id, membre_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS evenements (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  titre VARCHAR(220) NOT NULL,
+  slug VARCHAR(190) NOT NULL UNIQUE,
+  type_evenement VARCHAR(40) NOT NULL DEFAULT 'reunion',
+  description TEXT NULL,
+  date_debut DATETIME NOT NULL,
+  date_fin DATETIME NULL,
+  lieu VARCHAR(200) NOT NULL DEFAULT 'Lycée Maba Diakhou Ba — Nioro du Rip',
+  est_en_ligne TINYINT(1) NOT NULL DEFAULT 0,
+  lien_visio VARCHAR(500) NULL,
+  capacite_max INT NOT NULL DEFAULT 0,
+  ouvert_public TINYINT(1) NOT NULL DEFAULT 1,
+  statut VARCHAR(30) NOT NULL DEFAULT 'planifie',
+  cree_par INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS evenement_inscriptions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  evenement_id INT NOT NULL,
+  membre_id INT NULL,
+  nom_visiteur VARCHAR(160) NULL,
+  email_visiteur VARCHAR(190) NULL,
+  statut VARCHAR(30) NOT NULL DEFAULT 'inscrit',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_evt_membre (evenement_id, membre_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS forum_sujets (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  membre_id INT NOT NULL,
+  categorie VARCHAR(60) NOT NULL DEFAULT 'entraide',
+  titre VARCHAR(220) NOT NULL,
+  contenu TEXT NOT NULL,
+  statut VARCHAR(30) NOT NULL DEFAULT 'ouvert',
+  meilleure_reponse_id INT NULL,
+  vues INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS forum_reponses (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  sujet_id INT NOT NULL,
+  membre_id INT NOT NULL,
+  contenu TEXT NOT NULL,
+  est_meilleure TINYINT(1) NOT NULL DEFAULT 0,
+  statut VARCHAR(30) NOT NULL DEFAULT 'publie',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS signalements (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  signale_par_membre_id INT NOT NULL,
+  cible_type VARCHAR(40) NOT NULL,
+  cible_id INT NOT NULL,
+  motif VARCHAR(120) NOT NULL,
+  details TEXT NULL,
+  statut VARCHAR(30) NOT NULL DEFAULT 'ouvert',
+  traite_par INT NULL,
+  decision_admin TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS mentorat_demandes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  mentore_membre_id INT NOT NULL,
+  domaine VARCHAR(80) NOT NULL,
+  titre VARCHAR(200) NOT NULL,
+  objectif TEXT NOT NULL,
+  disponibilites VARCHAR(180) NULL,
+  mode_souhaite VARCHAR(40) NOT NULL DEFAULT 'club_lycee',
+  statut VARCHAR(30) NOT NULL DEFAULT 'ouverte',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS mentorat_propositions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  demande_id INT NOT NULL,
+  mentor_membre_id INT NOT NULL,
+  message TEXT NOT NULL,
+  statut VARCHAR(30) NOT NULL DEFAULT 'proposee',
+  accord_mentore_at DATETIME NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_demande_mentor (demande_id, mentor_membre_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS mentorat_seances (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  proposition_id INT NOT NULL,
+  date_seance DATETIME NOT NULL,
+  lieu_autorise VARCHAR(180) NOT NULL DEFAULT 'Salle scientifique Lycée Maba Diakhou Ba',
+  resume_progression TEXT NOT NULL,
+  prochaine_etape TEXT NULL,
+  avis_mentore TINYINT NULL,
+  commentaire_mentore TEXT NULL,
+  cree_par INT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS seances_presence (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  titre VARCHAR(220) NOT NULL,
+  type_activite VARCHAR(40) NOT NULL DEFAULT 'reunion',
+  date_seance DATETIME NOT NULL,
+  heure_fin DATETIME NULL,
+  tolerance_retard_min INT NOT NULL DEFAULT 15,
+  lieu VARCHAR(200) NOT NULL DEFAULT 'Lycée Maba Diakhou Ba',
+  pointage_actif TINYINT(1) NOT NULL DEFAULT 1,
+  cree_par INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS presences (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  seance_id INT NOT NULL,
+  membre_id INT NOT NULL,
+  statut_presence VARCHAR(30) NOT NULL DEFAULT 'present',
+  heure_pointage DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  methode VARCHAR(30) NOT NULL DEFAULT 'qr',
+  justification TEXT NULL,
+  pointe_par INT NULL,
+  UNIQUE KEY uniq_seance_membre (seance_id, membre_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS distinctions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  titre VARCHAR(220) NOT NULL,
+  categorie VARCHAR(60) NOT NULL DEFAULT 'jdas',
+  evenement_nom VARCHAR(200) NOT NULL,
+  annee INT NOT NULL,
+  niveau VARCHAR(60) NOT NULL DEFAULT 'etablissement',
+  rang_ou_prix VARCHAR(120) NOT NULL,
+  laureats_noms TEXT NULL,
+  membre_id INT NULL,
+  projet_id INT NULL,
+  description TEXT NULL,
+  preuve_url VARCHAR(500) NULL,
+  est_verifie TINYINT(1) NOT NULL DEFAULT 1,
+  cree_par INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS media_contenus (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  titre VARCHAR(220) NOT NULL,
+  type_media VARCHAR(40) NOT NULL DEFAULT 'article',
+  langue VARCHAR(20) NOT NULL DEFAULT 'fr',
+  domaine VARCHAR(80) NOT NULL DEFAULT 'general',
+  resume TEXT NULL,
+  contenu LONGTEXT NULL,
+  media_url VARCHAR(500) NULL,
+  couverture VARCHAR(500) NULL,
+  auteur_nom VARCHAR(160) NULL,
+  est_publie TINYINT(1) NOT NULL DEFAULT 1,
+  vues INT NOT NULL DEFAULT 0,
+  cree_par INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS bibliotheque_ressources (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  titre VARCHAR(220) NOT NULL,
+  categorie VARCHAR(60) NOT NULL DEFAULT 'cours',
+  domaine VARCHAR(80) NOT NULL DEFAULT 'sciences',
+  niveau VARCHAR(40) NOT NULL DEFAULT 'tous',
+  description TEXT NULL,
+  fichier VARCHAR(500) NULL,
+  lien_externe VARCHAR(500) NULL,
+  droits_diffusion VARCHAR(120) NOT NULL DEFAULT 'Usage éducatif autorisé (CSLMDB)',
+  diffusion_autorisee TINYINT(1) NOT NULL DEFAULT 1,
+  nb_telechargements INT NOT NULL DEFAULT 0,
+  est_publie TINYINT(1) NOT NULL DEFAULT 1,
+  cree_par INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS clubs_partenaires (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  nom_club VARCHAR(200) NOT NULL,
+  etablissement VARCHAR(200) NOT NULL,
+  region VARCHAR(100) NOT NULL,
+  commune VARCHAR(120) NULL,
+  type_structure VARCHAR(60) NOT NULL DEFAULT 'club_lycee',
+  domaine_principal VARCHAR(120) NULL,
+  description TEXT NULL,
+  referent_nom VARCHAR(160) NULL,
+  contact_email VARCHAR(190) NULL,
+  site_web VARCHAR(500) NULL,
+  logo VARCHAR(500) NULL,
+  statut_validation VARCHAR(30) NOT NULL DEFAULT 'en_attente',
+  est_reseau_jeunes TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS partenariats_demandes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  organisation VARCHAR(200) NOT NULL,
+  type_partenaire VARCHAR(60) NOT NULL DEFAULT 'institution',
+  nom_contact VARCHAR(160) NOT NULL,
+  email_contact VARCHAR(190) NOT NULL,
+  telephone_contact VARCHAR(40) NULL,
+  objet VARCHAR(220) NOT NULL,
+  message TEXT NOT NULL,
+  statut VARCHAR(30) NOT NULL DEFAULT 'nouvelle',
+  traite_par INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

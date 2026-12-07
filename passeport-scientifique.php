@@ -9,6 +9,8 @@ require_once 'includes/db.php';
 require_once 'includes/fonctions.php';
 require_once 'includes/cartes_membres.php';
 require_once 'includes/plateforme.php';
+require_once 'includes/modules/etape3_formation_agenda.php';
+require_once 'includes/modules/etape5_presences_palmares.php';
 
 session_start();
 
@@ -25,6 +27,8 @@ if (estAdmin() && empty($_SESSION['utilisateur_id'])) {
 }
 
 cslmdb_assurer_schema_phase1($mysqli);
+cslmdb_assurer_schema_etape3($mysqli);
+cslmdb_assurer_schema_etape5($mysqli);
 $membre_id = (int) $_SESSION['utilisateur_id'];
 
 $membre = cslmdb_obtenir_carte_par_membre($mysqli, $membre_id);
@@ -50,6 +54,10 @@ $competences_attente = [];
 $alumni_valide = null;
 $mes_projets_eco = [];
 $mes_defis_eco = [];
+$mes_formations_acad = [];
+$mes_challenges_eco = [];
+$mes_distinctions_eco = [];
+$stats_presence = ['presents' => 0, 'retards' => 0, 'total_seances' => 0];
 
 try {
     $stmtI = $mysqli->prepare("
@@ -109,6 +117,68 @@ try {
     $stmtDf->execute();
     $mes_defis_eco = $stmtDf->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmtDf->close();
+
+    // Formations Academy
+    $stmtAc = $mysqli->prepare("
+        SELECT ai.statut, ai.progression_pct, ai.quiz_score, ai.quiz_total, ai.attestation_code, f.id AS formation_id, f.titre, f.domaine
+        FROM academy_inscriptions ai
+        INNER JOIN formations f ON f.id = ai.formation_id
+        WHERE ai.membre_id = ? AND ai.statut != 'annulee'
+        ORDER BY ai.date_inscription DESC
+    ");
+    if ($stmtAc) {
+        $stmtAc->bind_param("i", $membre_id);
+        $stmtAc->execute();
+        $mes_formations_acad = $stmtAc->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmtAc->close();
+    }
+
+    // Challenges
+    $stmtCh = $mysqli->prepare("
+        SELECT cs.score_obtenu, cs.score_max, cs.statut, c.id AS challenge_id, c.titre, c.badge_recompense
+        FROM challenge_soumissions cs
+        INNER JOIN challenges c ON c.id = cs.challenge_id
+        WHERE cs.membre_id = ?
+        ORDER BY cs.created_at DESC
+    ");
+    if ($stmtCh) {
+        $stmtCh->bind_param("i", $membre_id);
+        $stmtCh->execute();
+        $mes_challenges_eco = $stmtCh->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmtCh->close();
+    }
+
+    // Présences QR réelles
+    $stmtPrs = $mysqli->prepare("
+        SELECT SUM(statut_presence = 'present') AS nb_present,
+               SUM(statut_presence = 'retard') AS nb_retard,
+               COUNT(*) AS nb_total
+        FROM presences WHERE membre_id = ?
+    ");
+    if ($stmtPrs) {
+        $stmtPrs->bind_param("i", $membre_id);
+        $stmtPrs->execute();
+        if ($rp = $stmtPrs->get_result()->fetch_assoc()) {
+            $stats_presence['presents'] = (int)($rp['nb_present'] ?? 0);
+            $stats_presence['retards'] = (int)($rp['nb_retard'] ?? 0);
+            $stats_presence['total_seances'] = (int)($rp['nb_total'] ?? 0);
+        }
+        $stmtPrs->close();
+    }
+
+    // Distinctions vérifiées attribuées au membre
+    $stmtDis = $mysqli->prepare("
+        SELECT titre, evenement_nom, annee, rang_ou_prix
+        FROM distinctions
+        WHERE membre_id = ? AND est_verifie = 1
+        ORDER BY annee DESC, id DESC
+    ");
+    if ($stmtDis) {
+        $stmtDis->bind_param("i", $membre_id);
+        $stmtDis->execute();
+        $mes_distinctions_eco = $stmtDis->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmtDis->close();
+    }
 } catch (Throwable $e) {
     error_log('CSLMDB passeport load error: ' . $e->getMessage());
 }
@@ -259,14 +329,76 @@ require_once 'includes/header.php';
                             <?php endforeach; ?>
                         </ul>
                     <?php endif; ?>
-                    <div class="small text-muted">Formations Academy &amp; Présences QR : planifiées aux Étapes 3 et 5.</div>
+                    <hr class="border-secondary opacity-25 my-2">
+                    <h5 class="h6 text-white mb-2"><i class="fas fa-graduation-cap text-accent me-2"></i>CSLMDB Academy (<?php echo count($mes_formations_acad); ?>)</h5>
+                    <?php if (empty($mes_formations_acad)): ?>
+                        <p class="small text-secondary mb-2">Aucune formation suivie pour le moment.</p>
+                    <?php else: ?>
+                        <ul class="list-unstyled small mb-2 d-flex flex-column gap-1">
+                            <?php foreach ($mes_formations_acad as $fa): ?>
+                                <li>
+                                    <a href="academy.php?id=<?php echo (int) $fa['formation_id']; ?>" class="text-accent text-decoration-none"><?php echo e($fa['titre']); ?></a>
+                                    — <?php echo (int) $fa['progression_pct']; ?>%
+                                    <?php if (!empty($fa['attestation_code'])): ?>
+                                        <span class="badge bg-success ms-1">Validée (<?php echo e($fa['attestation_code']); ?>)</span>
+                                    <?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                    <div class="small text-light">
+                        <strong>Assiduité QR :</strong> <?php echo $stats_presence['presents']; ?> présence(s), <?php echo $stats_presence['retards']; ?> retard(s) sur <?php echo $stats_presence['total_seances']; ?> séance(s) pointée(s).
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="alert glass-alert small mb-0">
-            <i class="fas fa-certificate text-accent me-2"></i>
-            <strong>Garantie d'authenticité :</strong> ce passeport scientifique n'affiche que les compétences et statuts réellement vérifiés et validés dans la base du CSLMDB. Les attestations officielles ne sont émises qu'une fois les critères de validation remplis.
+        <!-- Challenges & Distinctions vérifiées -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-6">
+                <div class="p-3 rounded border border-secondary h-100">
+                    <h4 class="h6 text-white mb-2"><i class="fas fa-trophy text-warning me-2"></i>Challenges scientifiques (<?php echo count($mes_challenges_eco); ?>)</h4>
+                    <?php if (empty($mes_challenges_eco)): ?>
+                        <p class="small text-secondary mb-0">Aucune participation enregistrée aux challenges.</p>
+                    <?php else: ?>
+                        <ul class="list-unstyled small mb-0 d-flex flex-column gap-1">
+                            <?php foreach ($mes_challenges_eco as $mc): ?>
+                                <li>
+                                    <a href="challenges.php?id=<?php echo (int) $mc['challenge_id']; ?>" class="text-accent text-decoration-none"><?php echo e($mc['titre']); ?></a>
+                                    <?php if ($mc['score_obtenu'] !== null): ?> — <strong><?php echo (int)$mc['score_obtenu']; ?>/<?php echo (int)$mc['score_max']; ?> pts</strong><?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="p-3 rounded border border-secondary h-100">
+                    <h4 class="h6 text-white mb-2"><i class="fas fa-medal text-warning me-2"></i>Distinctions &amp; Palmarès (<?php echo count($mes_distinctions_eco); ?>)</h4>
+                    <?php if (empty($mes_distinctions_eco)): ?>
+                        <p class="small text-secondary mb-0">Aucune distinction personnelle vérifiée enregistrée.</p>
+                    <?php else: ?>
+                        <ul class="list-unstyled small mb-0 d-flex flex-column gap-1">
+                            <?php foreach ($mes_distinctions_eco as $mdis): ?>
+                                <li><span class="badge bg-warning text-dark me-1"><?php echo (int)$mdis['annee']; ?></span> <strong><?php echo e($mdis['rang_ou_prix']); ?></strong> — <?php echo e($mdis['titre']); ?> (<?php echo e($mdis['evenement_nom']); ?>)</li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+
+        <?php
+        $attestations_acad = array_filter($mes_formations_acad, static function ($fa) { return !empty($fa['attestation_code']); });
+        $attestation_active = ($a_carte && (!empty($competences_valides) || !empty($attestations_acad) || !empty($mes_distinctions_eco) || $stats_presence['presents'] >= 3));
+        ?>
+        <div class="alert <?php echo $attestation_active ? 'alert-success bg-success bg-opacity-10 border border-success border-opacity-25 text-light' : 'glass-alert'; ?> small mb-0">
+            <i class="fas fa-certificate <?php echo $attestation_active ? 'text-success' : 'text-accent'; ?> me-2"></i>
+            <?php if ($attestation_active): ?>
+                <strong>Attestation d'engagement scientifique active :</strong> Membre titulaire de la carte officielle <?php echo e($membre['numero_membre']); ?>, avec <?php echo count($competences_valides); ?> compétence(s) validée(s), <?php echo count($attestations_acad); ?> formation(s) Academy certifiée(s) et <?php echo $stats_presence['presents']; ?> présence(s) vérifiée(s) au CSLMDB.
+            <?php else: ?>
+                <strong>Garantie d'authenticité :</strong> ce passeport scientifique n'affiche que les compétences et statuts réellement vérifiés dans la base du CSLMDB. L'attestation officielle s'active dès qu'une carte est émise et qu'au moins une compétence/formation/distinction est validée (ou 3 présences QR pointées).
+            <?php endif; ?>
         </div>
     </div>
 </div>
