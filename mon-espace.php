@@ -618,6 +618,11 @@ require_once 'includes/header.php';
                         <a href="passeport-scientifique.php" class="btn btn-outline-info btn-sm rounded-pill">
                             <i class="fas fa-passport me-2"></i>MON PASSEPORT SCIENTIFIQUE
                         </a>
+                        <?php if (function_exists('cslmdb_attendance_compter_reunions_actives_agent') && ($nb_ag_r = cslmdb_attendance_compter_reunions_actives_agent($mysqli, $utilisateur_id)) > 0): ?>
+                            <a href="pointage-agent.php" class="btn btn-info text-dark fw-bold btn-sm rounded-pill">
+                                <i class="fas fa-qrcode me-2"></i>ESPACE AGENT DE POINTAGE (<?php echo (int) $nb_ag_r; ?>)
+                            </a>
+                        <?php endif; ?>
                         <a href="deconnexion.php" class="btn btn-outline-danger btn-sm rounded-pill mt-1">
                             <i class="fas fa-sign-out-alt me-2"></i>Se déconnecter
                         </a>

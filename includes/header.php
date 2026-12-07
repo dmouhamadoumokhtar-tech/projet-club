@@ -24,12 +24,19 @@ $dansAdmin = (strpos((string) ($_SERVER['PHP_SELF'] ?? ''), 'admin/') !== false)
 $prefixe_chemin = $dansAdmin ? '../' : '';
 $css_version = '20261207a';
 $nb_notifs_header = 0;
+$nb_agent_reunions_header = 0;
 if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($mysqli)) {
     if (!function_exists('cslmdb_compter_notifications_non_lues') && file_exists(__DIR__ . '/modules/notifications.php')) {
         require_once __DIR__ . '/modules/notifications.php';
     }
     if (function_exists('cslmdb_compter_notifications_non_lues')) {
         $nb_notifs_header = cslmdb_compter_notifications_non_lues($mysqli, 'membre', (int) $_SESSION['utilisateur_id']);
+    }
+    if (!function_exists('cslmdb_attendance_compter_reunions_actives_agent') && file_exists(__DIR__ . '/modules/attendance_manager.php')) {
+        require_once __DIR__ . '/modules/attendance_manager.php';
+    }
+    if (function_exists('cslmdb_attendance_compter_reunions_actives_agent')) {
+        $nb_agent_reunions_header = cslmdb_attendance_compter_reunions_actives_agent($mysqli, (int) $_SESSION['utilisateur_id']);
     }
 }
 ?>
@@ -240,6 +247,11 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
                                 <a href="<?php echo $prefixe_chemin; ?>passeport-scientifique.php" class="btn btn-sm btn-glass d-none d-xl-inline-flex align-items-center" title="Mon passeport scientifique">
                                     <i class="fas fa-passport me-1 text-accent"></i>Passeport
                                 </a>
+                                <?php if ($nb_agent_reunions_header > 0): ?>
+                                    <a href="<?php echo $prefixe_chemin; ?>pointage-agent.php" class="btn btn-sm btn-info text-dark fw-bold" title="Espace Agent de Pointage QR">
+                                        <i class="fas fa-qrcode me-1"></i>Pointage (<?php echo (int) $nb_agent_reunions_header; ?>)
+                                    </a>
+                                <?php endif; ?>
                                 <a href="<?php echo $prefixe_chemin; ?>mon-espace.php" class="btn btn-sm btn-glass">
                                     <i class="fas fa-user-astronaut me-1"></i>Espace
                                 </a>

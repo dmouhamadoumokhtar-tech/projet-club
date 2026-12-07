@@ -61,3 +61,23 @@ Toutes les migrations sont **non destructives** (`CREATE TABLE IF NOT EXISTS`, `
 - **Modération & Compétences** : `admin/gestion-communaute.php` — traiter les signalements et activer l'autorisation `peut_mentorer` sur les compétences validées.
 - **Pointage QR** : `admin/gestion-presences.php` — créer une séance, activer la caméra (ou saisir le n° de carte), consulter le taux de présence en direct et exporter en CSV/PDF.
 - **Palmarès / Media / Bibliothèque / Réseau** : `admin/gestion-palmares.php`, `admin/gestion-media-biblio.php`, `admin/gestion-partenaires.php`.
+
+
+---
+
+## 5. Module CSLMDB Attendance Manager (Pointage délégué multi-agents)
+
+- **Administration (`admin/gestion-presences.php`)** :
+  - Création de réunion avec sélection multi-agents (au moins 3 agents recommandés pour accélérer le contrôle d'entrée, sans limite fixe).
+  - Modification en direct de la liste des agents et révocation immédiate (`en_attente`, `actif`, `suspendu`, `revoque`).
+  - Suivi temps réel (`?ajax_live=<id>` toutes les 5 s), clôture consolidée avec calcul automatique des absents, corrections exceptionnelles justifiées & journalisées dans `audit_logs`, exports Excel (CSV UTF-8 BOM) et rapport PDF imprimable.
+- **Espace Agent (`pointage-agent.php`)** :
+  - Réservé aux membres connectés et limité aux seules réunions où `reunion_agents.statut = 'actif'`.
+  - Messages standardisés côté serveur (`cslmdb_attendance_traiter_scan`) :
+    - `Présence enregistrée avec succès`
+    - `Ce membre a déjà été pointé`
+    - `Carte non reconnue`
+    - `Ce membre n'est pas autorisé`
+    - `Le pointage de cette réunion est fermé`
+    - `Vous n'êtes pas autorisé à pointer cette réunion`
+  - **Mode hors-ligne chiffré** : en cas de perte de connexion Internet, ne confirme jamais la présence ; stocke le scan localement dans `sessionStorage` chiffré via Web Crypto API (`AES-GCM` 256 bits) avec identifiant unique (`client_scan_uuid`) puis synchronise et résout les conflits côté serveur dès le retour de la connexion.

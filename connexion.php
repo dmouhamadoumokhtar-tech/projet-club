@@ -12,8 +12,8 @@ session_start();
 
 $redirect_demande = trim((string) ($_POST['redirect'] ?? $_GET['redirect'] ?? ''));
 $redirect_valide = '';
-if (in_array($redirect_demande, ['annuaire.php', 'mon-espace.php', 'organisation.php', 'passeport-scientifique.php', 'equipes.php', 'defis-senegal.php', 'projets.php', 'academy.php', 'challenges.php', 'agenda.php', 'forum.php', 'mentorat.php', 'media.php', 'bibliotheque.php', 'impact.php', 'palmares.php', 'partenaires.php'], true)
-    || preg_match('/^(commission|projets|defis-senegal|academy|challenges|forum|media)\.(php)\?(slug|id|cat)=[a-z0-9-]+$/i', $redirect_demande)) {
+if (in_array($redirect_demande, ['annuaire.php', 'mon-espace.php', 'organisation.php', 'passeport-scientifique.php', 'equipes.php', 'defis-senegal.php', 'projets.php', 'academy.php', 'challenges.php', 'agenda.php', 'forum.php', 'mentorat.php', 'media.php', 'bibliotheque.php', 'impact.php', 'palmares.php', 'partenaires.php', 'pointage-agent.php'], true)
+    || preg_match('/^(commission|projets|defis-senegal|academy|challenges|forum|media|pointage-agent)\.(php)\?(slug|id|cat|seance)=[a-z0-9-]+$/i', $redirect_demande)) {
     $redirect_valide = $redirect_demande;
 }
 

@@ -16,6 +16,7 @@ require_once __DIR__ . '/modules/etape3_formation_agenda.php';
 require_once __DIR__ . '/modules/etape4_communaute_mentorat.php';
 require_once __DIR__ . '/modules/etape5_presences_palmares.php';
 require_once __DIR__ . '/modules/etape6_media_impact_reseau.php';
+require_once __DIR__ . '/modules/attendance_manager.php';
 
 if (!function_exists('cslmdb_assurer_schema_phase1')) {
 
@@ -355,6 +356,7 @@ if (!function_exists('cslmdb_assurer_schema_phase1')) {
         cslmdb_assurer_schema_etape4($mysqli);
         cslmdb_assurer_schema_etape5($mysqli);
         cslmdb_assurer_schema_etape6($mysqli);
+        cslmdb_assurer_schema_attendance_manager($mysqli);
     }
 
     /**
