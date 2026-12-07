@@ -491,12 +491,12 @@ function cslmdb_attendance_donnees_suivi($mysqli, $seance_id, $prefixe_photo = '
 
     $st_p = $mysqli->prepare("SELECT p.*, m.prenom, m.nom, m.profile_type, m.classe, m.serie, m.photo, cm.numero_membre,
                                      ag.prenom AS agent_prenom, ag.nom AS agent_nom,
-                                     adm.nom_utilisateur AS corrige_par_nom
+                                     TRIM(CONCAT(COALESCE(adm.prenom, ''), ' ', COALESCE(adm.nom, ''))) AS corrige_par_nom
                               FROM presences p
                               JOIN membres m ON m.id = p.membre_id
                               LEFT JOIN cartes_membres cm ON cm.membre_id = m.id
                               LEFT JOIN membres ag ON ag.id = p.agent_membre_id
-                              LEFT JOIN administrateurs adm ON adm.id = p.corrige_par_admin_id
+                              LEFT JOIN admins adm ON adm.id = p.corrige_par_admin_id
                               WHERE p.seance_id = ?
                               ORDER BY p.heure_pointage DESC");
     if ($st_p) {
@@ -523,12 +523,12 @@ function cslmdb_attendance_donnees_suivi($mysqli, $seance_id, $prefixe_photo = '
 
     $agents = [];
     $st_ag = $mysqli->prepare("SELECT ra.*, m.prenom, m.nom, m.classe, m.profile_type, cm.numero_membre,
-                                      adm.nom_utilisateur AS designe_par_nom,
+                                      TRIM(CONCAT(COALESCE(adm.prenom, ''), ' ', COALESCE(adm.nom, ''))) AS designe_par_nom,
                                       (SELECT COUNT(*) FROM presences p WHERE p.seance_id = ra.seance_id AND p.agent_membre_id = ra.membre_id) AS nb_pointages
                                FROM reunion_agents ra
                                JOIN membres m ON m.id = ra.membre_id
                                LEFT JOIN cartes_membres cm ON cm.membre_id = m.id
-                               LEFT JOIN administrateurs adm ON adm.id = ra.designe_par_admin_id
+                               LEFT JOIN admins adm ON adm.id = ra.designe_par_admin_id
                                WHERE ra.seance_id = ?
                                ORDER BY FIELD(ra.statut, 'actif', 'en_attente', 'suspendu', 'revoque'), m.nom ASC");
     if ($st_ag) {
