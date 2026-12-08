@@ -81,3 +81,7 @@ Toutes les migrations sont **non destructives** (`CREATE TABLE IF NOT EXISTS`, `
     - `Le pointage de cette réunion est fermé`
     - `Vous n'êtes pas autorisé à pointer cette réunion`
   - **Mode hors-ligne chiffré** : en cas de perte de connexion Internet, ne confirme jamais la présence ; stocke le scan localement dans `sessionStorage` chiffré via Web Crypto API (`AES-GCM` 256 bits) avec identifiant unique (`client_scan_uuid`) puis synchronise et résout les conflits côté serveur dès le retour de la connexion.
+- **Procédure terrain sans connexion Internet** :
+  1. Avant de quitter la zone couverte (avec connexion), chaque agent ouvre `pointage-agent.php?seance=<id>&mode=scan` : le Service Worker `/sw-pointage.js` met l'interface scanner en cache et télécharge le pack hors-ligne anonymisé (empreintes `SHA-256`, aucune donnée sensible ni jeton brut).
+  2. Sur place sans Internet, l'agent ouvre l'onglet déjà chargé (ou la page en cache) et scanne les badges via **« Démarrer le scanner »** ou **« Scanner depuis une photo du badge »** : les scans sont enregistrés et chiffrés localement (`AES-GCM` dans `localStorage`, résistant au verrouillage/redémarrage) avec détection des doublons locaux.
+  3. À la fin du contrôle : soit l'agent se reconnecte et la synchronisation démarre automatiquement (ou via **« Synchroniser maintenant »**), soit l'agent clique sur **« Exporter fichier (.json) »** et transfère le fichier au responsable qui l'importe dans `admin/gestion-presences.php` (**« Importer lot (.json) »**).

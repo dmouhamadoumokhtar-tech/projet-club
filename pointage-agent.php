@@ -52,11 +52,34 @@ if (isset($_GET['ajax_scan']) && $_SERVER['REQUEST_METHOD'] === 'POST') {
         [
             'client_scan_uuid' => (string)($data['client_scan_uuid'] ?? ''),
             'source_scan' => (string)($data['source_scan'] ?? 'online'),
+            'captured_at' => (string)($data['captured_at'] ?? ''),
             'prefixe_photo' => ''
         ]
     );
     http_response_code((int)($res['http_code'] ?? 200));
     echo json_encode($res, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (isset($_GET['ajax_offline_pack'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    if ($membre_id <= 0) {
+        http_response_code(401);
+        echo json_encode(['ok' => false, 'message' => 'Session membre requise.']);
+        exit;
+    }
+    $sid_p = (int)($_GET['seance'] ?? 0);
+    if (!cslmdb_attendance_verifier_agent($mysqli, $sid_p, $membre_id)) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'message' => "Vous n'êtes pas autorisé à pointer cette réunion"]);
+        exit;
+    }
+    echo json_encode([
+        'ok' => true,
+        'seance_id' => $sid_p,
+        'generated_at' => date('c'),
+        'cartes' => cslmdb_attendance_pack_hors_ligne($mysqli)
+    ], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -208,14 +231,26 @@ include __DIR__ . '/includes/header.php';
                     </div>
                 </div>
 
-                <!-- File d'attente hors-ligne chiffrée -->
+                <!-- Préparation & File d'attente hors-ligne chiffrée -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-2 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25">
+                    <div class="small" id="offlineReadyStatus">
+                        <i class="fas fa-database text-info me-1"></i>Préparation du mode hors-ligne...
+                    </div>
+                    <button type="button" id="btnPrepareOffline" class="btn btn-sm btn-outline-info">
+                        <i class="fas fa-download me-1"></i>Mettre à jour cache hors-ligne
+                    </button>
+                </div>
+
                 <div id="offlineQueueBanner" class="alert alert-warning border-0 d-none mb-3">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <div class="small">
                             <i class="fas fa-exclamation-triangle me-2"></i>
                             <strong>Mode hors ligne chiffré :</strong> <span id="offlineQueueCount">0</span> pointage(s) en attente de validation serveur (non encore confirmés).
                         </div>
-                        <button type="button" id="btnSyncOffline" class="btn btn-sm btn-dark fw-semibold">Synchroniser maintenant</button>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" id="btnSyncOffline" class="btn btn-sm btn-dark fw-semibold"><i class="fas fa-sync me-1"></i>Synchroniser maintenant</button>
+                            <button type="button" id="btnExportOfflineJson" class="btn btn-sm btn-outline-dark fw-semibold"><i class="fas fa-file-export me-1"></i>Exporter fichier (.json)</button>
+                        </div>
                     </div>
                     <div id="offlineSyncReport" class="small mt-2"></div>
                 </div>
@@ -367,17 +402,24 @@ include __DIR__ . '/includes/header.php';
 <script>
 (function () {
     const seanceId = <?= (int)$reunion_active['id'] ?>;
+    const agentMembreId = <?= (int)$membre_id ?>;
     const csrfToken = <?= json_encode(cslmdb_csrf_token()) ?>;
     const feedbackBox = document.getElementById('agentScanFeedback');
     const netBadge = document.getElementById('netStatusBadge');
     const queueBanner = document.getElementById('offlineQueueBanner');
     const queueCntEl = document.getElementById('offlineQueueCount');
     const syncReportEl = document.getElementById('offlineSyncReport');
-    const QUEUE_KEY = 'cslmdb_offline_scans_v1_' + seanceId;
-    const AES_KEY_STORE = 'cslmdb_offline_aes_v1';
+    const readyStatusEl = document.getElementById('offlineReadyStatus');
+    const QUEUE_KEY = 'cslmdb_offline_scans_v2_' + seanceId;
+    const AES_KEY_STORE = 'cslmdb_offline_aes_v2';
+    const PACK_KEY = 'cslmdb_offline_pack_v2_' + seanceId;
 
     let lastCode = '', lastAt = 0;
     let qrScanner = null;
+
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw-pointage.js').catch(() => {});
+    }
 
     function esc(s) {
         const d = document.createElement('div');
@@ -414,21 +456,84 @@ include __DIR__ . '/includes/header.php';
     window.addEventListener('offline', updateNetUI);
     updateNetUI();
 
-    // Chiffrement AES-GCM 256 bits de la file locale hors-ligne (Web Crypto API)
+    async function sha256Hex(str) {
+        if (!window.crypto || !window.crypto.subtle) return '';
+        const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str || '')));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function extractTokenOrNum(code) {
+        const s = String(code || '').trim();
+        let m = s.match(/[?&]token=([a-f0-9]{16,64})(?:&|$)/i)
+            || s.match(/\/verification-membre\/([a-f0-9]{16,64})\/?(?:\?.*)?$/i)
+            || s.match(/^([a-f0-9]{16,64})$/i);
+        if (m) return { type: 'token', val: m[1].toLowerCase() };
+        return { type: 'num', val: s.toUpperCase() };
+    }
+
+    function renderPackStatus() {
+        if (!readyStatusEl) return;
+        try {
+            const raw = localStorage.getItem(PACK_KEY);
+            if (!raw) {
+                readyStatusEl.innerHTML = '<span class="text-warning"><i class="fas fa-exclamation-circle me-1"></i>Cache hors-ligne vide : cliquez « Mettre à jour » tant que vous avez Internet.</span>';
+                return;
+            }
+            const p = JSON.parse(raw);
+            readyStatusEl.innerHTML = '<span class="text-success"><i class="fas fa-check-circle me-1"></i>Prêt hors-ligne (' + (p.cartes ? p.cartes.length : 0) + ' carte(s) en cache)</span>';
+        } catch (e) {}
+    }
+
+    async function preparerPackHorsLigne() {
+        if (!navigator.onLine) {
+            renderPackStatus();
+            return;
+        }
+        try {
+            const r = await fetch('pointage-agent.php?ajax_offline_pack=1&seance=' + seanceId, { cache: 'no-store' });
+            if (!r.ok) return;
+            const d = await r.json();
+            if (d.ok && Array.isArray(d.cartes)) {
+                localStorage.setItem(PACK_KEY, JSON.stringify({ generated_at: d.generated_at, cartes: d.cartes }));
+                renderPackStatus();
+            }
+        } catch (e) { renderPackStatus(); }
+    }
+    const btnPrep = document.getElementById('btnPrepareOffline');
+    if (btnPrep) btnPrep.addEventListener('click', preparerPackHorsLigne);
+    renderPackStatus();
+    preparerPackHorsLigne();
+
+    async function lookupLocalCard(code) {
+        try {
+            const raw = localStorage.getItem(PACK_KEY);
+            if (!raw) return null;
+            const pack = JSON.parse(raw);
+            if (!pack || !Array.isArray(pack.cartes)) return null;
+            const parsed = extractTokenOrNum(code);
+            if (parsed.type === 'token') {
+                const h = await sha256Hex(parsed.val);
+                return pack.cartes.find(c => c.t === h) || null;
+            }
+            return pack.cartes.find(c => c.n === parsed.val) || null;
+        } catch (e) { return null; }
+    }
+
+    // Chiffrement AES-GCM 256 bits persistant dans localStorage (survit fermeture / redémarrage)
     async function getAesKey() {
         if (!window.crypto || !window.crypto.subtle) return null;
-        let rawB64 = sessionStorage.getItem(AES_KEY_STORE);
+        let rawB64 = localStorage.getItem(AES_KEY_STORE);
         if (!rawB64) {
             const bytes = window.crypto.getRandomValues(new Uint8Array(32));
             rawB64 = btoa(String.fromCharCode(...bytes));
-            sessionStorage.setItem(AES_KEY_STORE, rawB64);
+            localStorage.setItem(AES_KEY_STORE, rawB64);
         }
         const rawBytes = Uint8Array.from(atob(rawB64), c => c.charCodeAt(0));
         return await window.crypto.subtle.importKey('raw', rawBytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
     }
 
     async function loadQueue() {
-        const raw = sessionStorage.getItem(QUEUE_KEY);
+        const raw = localStorage.getItem(QUEUE_KEY);
         if (!raw) return [];
         try {
             const pkg = JSON.parse(raw);
@@ -444,7 +549,7 @@ include __DIR__ . '/includes/header.php';
 
     async function saveQueue(items) {
         if (!items.length) {
-            sessionStorage.removeItem(QUEUE_KEY);
+            localStorage.removeItem(QUEUE_KEY);
             refreshQueueBanner(0);
             return;
         }
@@ -453,12 +558,12 @@ include __DIR__ . '/includes/header.php';
             const iv = window.crypto.getRandomValues(new Uint8Array(12));
             const pt = new TextEncoder().encode(JSON.stringify(items));
             const ct = new Uint8Array(await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, pt));
-            sessionStorage.setItem(QUEUE_KEY, JSON.stringify({
+            localStorage.setItem(QUEUE_KEY, JSON.stringify({
                 iv: btoa(String.fromCharCode(...iv)),
                 ct: btoa(String.fromCharCode(...ct))
             }));
         } else {
-            sessionStorage.setItem(QUEUE_KEY, JSON.stringify({ plain: true, items: items }));
+            localStorage.setItem(QUEUE_KEY, JSON.stringify({ plain: true, items: items }));
         }
         refreshQueueBanner(items.length);
     }
@@ -472,13 +577,37 @@ include __DIR__ . '/includes/header.php';
 
     async function enqueueOfflineScan(code) {
         const items = await loadQueue();
+        const parsed = extractTokenOrNum(code);
+        const dupLocal = items.find(it => extractTokenOrNum(it.code).val === parsed.val);
+        const localCard = await lookupLocalCard(code);
+
+        if (dupLocal) {
+            if (feedbackBox) {
+                feedbackBox.innerHTML = '<div class="alert alert-warning mb-0">'
+                    + '<strong><i class="fas fa-exclamation-triangle me-2"></i>Déjà scanné localement sur cet appareil (en attente de synchro)</strong>'
+                    + (localCard ? '<div class="small mt-1 text-dark fw-semibold">' + esc(localCard.nom) + ' (' + esc(localCard.n) + ')</div>' : '')
+                    + '</div>';
+            }
+            return;
+        }
+
         const uuid = 'sc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
-        items.push({ uuid: uuid, seance_id: seanceId, code: code, captured_at: new Date().toISOString() });
+        const capIso = new Date().toISOString();
+        items.push({ uuid: uuid, seance_id: seanceId, code: code, captured_at: capIso });
         await saveQueue(items);
         if (feedbackBox) {
+            let infoHtml = '';
+            if (localCard) {
+                infoHtml = '<div class="mt-2 p-2 rounded bg-dark text-white small">'
+                    + '<strong>' + esc(localCard.nom) + '</strong> · <span class="text-info font-monospace">' + esc(localCard.n) + '</span>'
+                    + (localCard.cs ? ' · ' + esc(localCard.cs) : '')
+                    + (!localCard.ok ? ' <span class="badge bg-danger ms-1">Carte inactive dans le cache</span>' : '')
+                    + '</div>';
+            }
             feedbackBox.innerHTML = '<div class="alert alert-warning mb-0">'
-                + '<strong><i class="fas fa-cloud-upload-alt me-2"></i>Connexion interrompue — Pointage non encore synchronisé</strong>'
-                + '<div class="small mt-1">Cette carte a été placée en file locale chiffrée et sera validée côté serveur dès le retour de la connexion.</div>'
+                + '<strong><i class="fas fa-cloud-upload-alt me-2"></i>Hors ligne — Scan sauvegardé localement (non encore confirmé par le serveur)</strong>'
+                + '<div class="small mt-1">Stocké en file chiffrée AES-GCM. La validation finale se fera dès la reconnexion ou via export JSON au responsable.</div>'
+                + infoHtml
                 + '</div>';
         }
     }
@@ -501,6 +630,7 @@ include __DIR__ . '/includes/header.php';
                         code: it.code,
                         csrf_token: csrfToken,
                         client_scan_uuid: it.uuid,
+                        captured_at: it.captured_at,
                         source_scan: 'offline_sync'
                     })
                 });
@@ -515,6 +645,30 @@ include __DIR__ . '/includes/header.php';
             syncReportEl.innerHTML = 'Dernière synchro : ' + logs.join(' · ');
         }
         refreshLiveList();
+    }
+
+    const btnExportJson = document.getElementById('btnExportOfflineJson');
+    if (btnExportJson) {
+        btnExportJson.addEventListener('click', async () => {
+            const items = await loadQueue();
+            if (!items.length) return;
+            const payload = {
+                format: 'cslmdb-offline-scans-v1',
+                seance_id: seanceId,
+                agent_membre_id: agentMembreId,
+                exported_at: new Date().toISOString(),
+                scans: items
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'pointage-hors-ligne-reunion-' + seanceId + '-agent-' + agentMembreId + '.json';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+        });
     }
 
     const btnSync = document.getElementById('btnSyncOffline');

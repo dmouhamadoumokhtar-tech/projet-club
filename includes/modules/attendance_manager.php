@@ -206,6 +206,37 @@ function cslmdb_attendance_verifier_agent($mysqli, $seance_id, $membre_id)
     return false;
 }
 
+/**
+ * Prépare un pack hors-ligne sécurisé (aucun e-mail, téléphone ni token brut)
+ * contenant les empreintes SHA-256 des jetons pour reconnaissance locale sur le téléphone de l'agent.
+ */
+function cslmdb_attendance_pack_hors_ligne($mysqli)
+{
+    $pack = [];
+    try {
+        $res = $mysqli->query("SELECT cm.numero_membre, cm.token_verification, cm.statut_carte, cm.date_expiration,
+                                      m.prenom, m.nom, m.profile_type, m.classe, m.serie, m.statut
+                               FROM cartes_membres cm
+                               INNER JOIN membres m ON m.id = cm.membre_id
+                               WHERE m.statut = 'valide'");
+        if ($res) {
+            while ($r = $res->fetch_assoc()) {
+                $eff = cslmdb_calculer_statut_effectif($r);
+                $pack[] = [
+                    't' => hash('sha256', strtolower((string)$r['token_verification'])),
+                    'n' => strtoupper((string)$r['numero_membre']),
+                    'nom' => trim($r['prenom'] . ' ' . $r['nom']),
+                    'cs' => trim((string)($r['classe'] ?: cslmdb_label_profile_type($r['profile_type'] ?? 'eleve')) . (!empty($r['serie']) ? ' ' . $r['serie'] : '')),
+                    'ok' => (bool)$eff['valide']
+                ];
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('CSLMDB offline pack error: ' . $e->getMessage());
+    }
+    return $pack;
+}
+
 function cslmdb_attendance_reunions_ouvertes_pour_acteur($mysqli, $acteur_type, $acteur_id)
 {
     cslmdb_assurer_schema_attendance_manager($mysqli);
@@ -262,6 +293,37 @@ function cslmdb_attendance_existe_reunion_ouverte($mysqli)
         return false;
     }
     return false;
+}
+
+/**
+ * Prépare un pack hors-ligne sécurisé (aucun e-mail, téléphone ni token brut)
+ * contenant les empreintes SHA-256 des jetons pour reconnaissance locale sur le téléphone de l'agent.
+ */
+function cslmdb_attendance_pack_hors_ligne($mysqli)
+{
+    $pack = [];
+    try {
+        $res = $mysqli->query("SELECT cm.numero_membre, cm.token_verification, cm.statut_carte, cm.date_expiration,
+                                      m.prenom, m.nom, m.profile_type, m.classe, m.serie, m.statut
+                               FROM cartes_membres cm
+                               INNER JOIN membres m ON m.id = cm.membre_id
+                               WHERE m.statut = 'valide'");
+        if ($res) {
+            while ($r = $res->fetch_assoc()) {
+                $eff = cslmdb_calculer_statut_effectif($r);
+                $pack[] = [
+                    't' => hash('sha256', strtolower((string)$r['token_verification'])),
+                    'n' => strtoupper((string)$r['numero_membre']),
+                    'nom' => trim($r['prenom'] . ' ' . $r['nom']),
+                    'cs' => trim((string)($r['classe'] ?: cslmdb_label_profile_type($r['profile_type'] ?? 'eleve')) . (!empty($r['serie']) ? ' ' . $r['serie'] : '')),
+                    'ok' => (bool)$eff['valide']
+                ];
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('CSLMDB offline pack error: ' . $e->getMessage());
+    }
+    return $pack;
 }
 
 function cslmdb_attendance_compter_reunions_actives_agent($mysqli, $membre_id)
@@ -349,6 +411,8 @@ function cslmdb_attendance_traiter_scan($mysqli, $seance_id, $code, $acteur_type
     $admin_id = ($acteur_type === 'admin') ? $acteur_id : null;
     $uuid = trim((string)($options['client_scan_uuid'] ?? ''));
     $source = trim((string)($options['source_scan'] ?? 'online'));
+    $captured_at = trim((string)($options['captured_at'] ?? ''));
+    $is_offline = in_array($source, ['offline_sync', 'offline_import'], true);
     $prefixe_photo = (string)($options['prefixe_photo'] ?? '');
 
     if ($acteur_type === 'agent' && !cslmdb_attendance_verifier_agent($mysqli, $seance_id, $acteur_id)) {
@@ -364,7 +428,12 @@ function cslmdb_attendance_traiter_scan($mysqli, $seance_id, $code, $acteur_type
     $st_s->close();
 
     $raison_fermeture = '';
-    if (!cslmdb_attendance_est_pointage_ouvert($seance, $raison_fermeture)) {
+    $ouvert = cslmdb_attendance_est_pointage_ouvert($seance, $raison_fermeture);
+    // Une synchronisation/import hors-ligne reste acceptée tant que la réunion n'est pas définitivement clôturée
+    if (!$ouvert && $is_offline && $seance && ($seance['statut_reunion'] ?? 'ouverte') !== 'cloturee' && empty($seance['cloturee_at']) && $raison_fermeture === 'horaire_depasse') {
+        $ouvert = true;
+    }
+    if (!$ouvert) {
         $msg = "Le pointage de cette réunion est fermé";
         cslmdb_attendance_journaliser_scan($mysqli, $seance_id, null, $agent_id, $admin_id, $code, 'pointage_ferme', $msg . " ($raison_fermeture)", $uuid, $source);
         return ['ok' => false, 'http_code' => 409, 'code_erreur' => 'pointage_ferme', 'message' => $msg];
@@ -402,15 +471,23 @@ function cslmdb_attendance_traiter_scan($mysqli, $seance_id, $code, $acteur_type
         ];
     }
 
-    // Horodatage serveur strict pour présent vs retard
+    // Horodatage serveur strict pour présent vs retard (ou capture locale valide en mode hors-ligne pour le calcul de retard)
     $now_ts = time();
+    $eval_ts = $now_ts;
+    $cap_info = '';
+    if ($is_offline && $captured_at !== '' && ($cap_ts = strtotime($captured_at)) !== false) {
+        if ($cap_ts <= $now_ts + 300 && $cap_ts >= $now_ts - (7 * 86400)) {
+            $eval_ts = $cap_ts;
+            $cap_info = ' | hors-ligne ' . date('H:i:s', $cap_ts);
+        }
+    }
     if (!empty($seance['heure_limite_retard'])) {
         $limite_ts = strtotime($seance['heure_limite_retard']);
     } else {
         $limite_ts = strtotime($seance['date_seance']) + ((int)($seance['tolerance_retard_min'] ?? 15) * 60);
     }
-    $statut_p = ($now_ts > $limite_ts) ? 'retard' : 'present';
-    $methode = (strpos($code, 'http') !== false || preg_match('/^[a-f0-9]{16,64}$/i', $code)) ? 'qr' : 'manuel_numero';
+    $statut_p = ($eval_ts > $limite_ts) ? 'retard' : 'present';
+    $methode = $is_offline ? 'qr_offline_sync' : ((strpos($code, 'http') !== false || preg_match('/^[a-f0-9]{16,64}$/i', $code)) ? 'qr' : 'manuel_numero');
     $uuid_sql = $uuid !== '' ? substr($uuid, 0, 64) : null;
     $pointe_par_sql = ($admin_id !== null) ? $admin_id : $agent_id;
 
@@ -460,7 +537,7 @@ function cslmdb_attendance_traiter_scan($mysqli, $seance_id, $code, $acteur_type
 
     $msg = "Présence enregistrée avec succès";
     $res_code = ($statut_p === 'retard') ? 'ok_retard' : 'ok_present';
-    cslmdb_attendance_journaliser_scan($mysqli, $seance_id, $mid, $agent_id, $admin_id, $code, $res_code, "$msg ($statut_p)", $uuid, $source);
+    cslmdb_attendance_journaliser_scan($mysqli, $seance_id, $mid, $agent_id, $admin_id, $code, $res_code, "$msg ($statut_p$cap_info)", $uuid, $source);
 
     if (function_exists('cslmdb_log_audit')) {
         cslmdb_log_audit(

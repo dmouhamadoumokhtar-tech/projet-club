@@ -30,6 +30,14 @@
       "dest": "/logo.jpg"
     },
     {
+      "src": "^/sw-pointage\\.js$",
+      "dest": "/sw-pointage.js",
+      "headers": {
+        "cache-control": "no-cache",
+        "service-worker-allowed": "/"
+      }
+    },
+    {
       "src": "^/(.+)\\.html$",
       "status": 301,
       "headers": {

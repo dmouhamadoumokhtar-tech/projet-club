@@ -268,6 +268,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 cslmdb_log_audit($mysqli, 'presence_corrigee', 'presences', $pid, "Correction exceptionnelle -> $st_p | Motif : $justif", 'admin', $admin_id);
                 $msg_succes = "Correction exceptionnelle enregistrée et journalisée dans l'audit.";
             }
+        } elseif ($action === 'importer_lot_offline') {
+            $sid = (int)($_POST['seance_id'] ?? 0);
+            if ($sid <= 0 || empty($_FILES['fichier_json']['tmp_name']) || !is_uploaded_file($_FILES['fichier_json']['tmp_name'])) {
+                $msg_erreur = "Veuillez sélectionner un fichier JSON exporté par un agent.";
+            } else {
+                $raw_json = file_get_contents($_FILES['fichier_json']['tmp_name']);
+                $pkg = json_decode((string)$raw_json, true);
+                if (!is_array($pkg) || empty($pkg['scans']) || !is_array($pkg['scans'])) {
+                    $msg_erreur = "Format de fichier hors-ligne invalide.";
+                } else {
+                    $agent_id_pkg = (int)($pkg['agent_membre_id'] ?? 0);
+                    $acteur_type_imp = ($agent_id_pkg > 0 && cslmdb_attendance_verifier_agent($mysqli, $sid, $agent_id_pkg)) ? 'agent' : 'admin';
+                    $acteur_id_imp = ($acteur_type_imp === 'agent') ? $agent_id_pkg : $admin_id;
+                    $cnt_ok = 0; $cnt_dup = 0; $cnt_err = 0;
+                    foreach ($pkg['scans'] as $sc) {
+                        if (!is_array($sc) || empty($sc['code'])) continue;
+                        $r_imp = cslmdb_attendance_traiter_scan($mysqli, $sid, (string)$sc['code'], $acteur_type_imp, $acteur_id_imp, [
+                            'client_scan_uuid' => (string)($sc['uuid'] ?? ''),
+                            'captured_at' => (string)($sc['captured_at'] ?? ''),
+                            'source_scan' => 'offline_import',
+                            'prefixe_photo' => '../'
+                        ]);
+                        if (!empty($r_imp['ok'])) $cnt_ok++;
+                        elseif (!empty($r_imp['duplicate'])) $cnt_dup++;
+                        else $cnt_err++;
+                    }
+                    cslmdb_log_audit($mysqli, 'offline_lot_importe', 'presences', $sid, "Import lot hors-ligne : $cnt_ok validé(s), $cnt_dup doublon(s), $cnt_err refusé(s)", 'admin', $admin_id);
+                    $msg_succes = "Lot hors-ligne importé : $cnt_ok présence(s) validée(s), $cnt_dup doublon(s), $cnt_err refusé(s).";
+                }
+            }
         }
     }
 }
@@ -497,6 +527,7 @@ include __DIR__ . '/../includes/header.php';
                                 <a href="gestion-presences.php?export_csv=<?= $seance_id_active ?>" class="btn btn-sm btn-outline-success"><i class="fas fa-file-excel me-1"></i>Export Excel CSV</a>
                                 <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-light"><i class="fas fa-file-pdf me-1"></i>Rapport PDF</button>
                                 <?php if (!$est_cloturee): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="collapse" data-bs-target="#collapseImportOffline"><i class="fas fa-file-import me-1"></i>Importer lot (.json)</button>
                                     <form method="POST" class="d-inline">
                                         <?= cslmdb_csrf_input() ?>
                                         <input type="hidden" name="action" value="toggle_pointage">
@@ -513,6 +544,19 @@ include __DIR__ . '/../includes/header.php';
                                 <?php endif; ?>
                             </div>
                         </div>
+
+                        <?php if (!$est_cloturee): ?>
+                            <div class="collapse mb-3 no-print" id="collapseImportOffline">
+                                <form method="POST" enctype="multipart/form-data" class="p-3 rounded bg-dark bg-opacity-75 border border-info border-opacity-25 d-flex flex-wrap align-items-center gap-2">
+                                    <?= cslmdb_csrf_input() ?>
+                                    <input type="hidden" name="action" value="importer_lot_offline">
+                                    <input type="hidden" name="seance_id" value="<?= $seance_id_active ?>">
+                                    <span class="small text-info fw-semibold"><i class="fas fa-file-upload me-1"></i>Importer le fichier .json d'un pointeur sans connexion :</span>
+                                    <input type="file" name="fichier_json" accept=".json,application/json" required class="form-control form-control-sm bg-dark text-white border-secondary" style="max-width:300px;">
+                                    <button type="submit" class="btn btn-sm btn-info text-dark fw-bold">Valider l'import</button>
+                                </form>
+                            </div>
+                        <?php endif; ?>
 
                         <!-- KPI Live Grid -->
                         <div class="row g-2 mb-4 text-center">

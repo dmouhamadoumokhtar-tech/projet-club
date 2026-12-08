@@ -648,7 +648,7 @@ require_once 'includes/header.php';
                             </div>
                         </div>
 
-                        <div class="directory-meta-list flex-grow-1">
+                        <div class="directory-meta-list">
                             <?php if (!empty($al['ancienne_fonction'])): ?>
                                 <div class="directory-meta-row">
                                     <span class="directory-meta-label">Au CSLMDB</span>
@@ -671,12 +671,12 @@ require_once 'includes/header.php';
 
                         <?php if ((int) $al['afficher_parcours'] === 1 && !empty($al['parcours_academique'])): ?>
                             <div class="small text-secondary mt-3">
-                                <strong class="text-white">Parcours :</strong> <?php echo nl2br(e($al['parcours_academique'])); ?>
+                                <strong class="text-white">Parcours :</strong> <?php echo nl2br(e(trim((string) $al['parcours_academique']))); ?>
                             </div>
                         <?php endif; ?>
                         <?php if (!empty($al['realisations'])): ?>
                             <div class="small text-secondary mt-2">
-                                <strong class="text-accent">Distinctions / Réalisations :</strong> <?php echo nl2br(e($al['realisations'])); ?>
+                                <strong class="text-accent">Distinctions / Réalisations :</strong> <?php echo nl2br(e(trim((string) $al['realisations']))); ?>
                             </div>
                         <?php endif; ?>
                         <?php if (!empty($al['competences'])): ?>
@@ -685,7 +685,7 @@ require_once 'includes/header.php';
                             </div>
                         <?php endif; ?>
                         <?php if (!empty($al['disponible_mentorat']) || !empty($al['disponible_interventions'])): ?>
-                            <div class="d-flex flex-wrap gap-1 mt-2">
+                            <div class="d-flex flex-wrap gap-1 mt-auto pt-3">
                                 <?php if (!empty($al['disponible_mentorat'])): ?>
                                     <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25"><i class="fas fa-hands-helping me-1"></i>Mentor disponible</span>
                                 <?php endif; ?>
