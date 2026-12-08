@@ -295,37 +295,6 @@ function cslmdb_attendance_existe_reunion_ouverte($mysqli)
     return false;
 }
 
-/**
- * Prépare un pack hors-ligne sécurisé (aucun e-mail, téléphone ni token brut)
- * contenant les empreintes SHA-256 des jetons pour reconnaissance locale sur le téléphone de l'agent.
- */
-function cslmdb_attendance_pack_hors_ligne($mysqli)
-{
-    $pack = [];
-    try {
-        $res = $mysqli->query("SELECT cm.numero_membre, cm.token_verification, cm.statut_carte, cm.date_expiration,
-                                      m.prenom, m.nom, m.profile_type, m.classe, m.serie, m.statut
-                               FROM cartes_membres cm
-                               INNER JOIN membres m ON m.id = cm.membre_id
-                               WHERE m.statut = 'valide'");
-        if ($res) {
-            while ($r = $res->fetch_assoc()) {
-                $eff = cslmdb_calculer_statut_effectif($r);
-                $pack[] = [
-                    't' => hash('sha256', strtolower((string)$r['token_verification'])),
-                    'n' => strtoupper((string)$r['numero_membre']),
-                    'nom' => trim($r['prenom'] . ' ' . $r['nom']),
-                    'cs' => trim((string)($r['classe'] ?: cslmdb_label_profile_type($r['profile_type'] ?? 'eleve')) . (!empty($r['serie']) ? ' ' . $r['serie'] : '')),
-                    'ok' => (bool)$eff['valide']
-                ];
-            }
-        }
-    } catch (Throwable $e) {
-        error_log('CSLMDB offline pack error: ' . $e->getMessage());
-    }
-    return $pack;
-}
-
 function cslmdb_attendance_compter_reunions_actives_agent($mysqli, $membre_id)
 {
     if ($membre_id <= 0) {
