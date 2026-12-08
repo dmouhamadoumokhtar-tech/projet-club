@@ -12,8 +12,10 @@ require_once '../includes/fonctions.php';
 require_once '../includes/cartes_membres.php';
 require_once '../includes/plateforme.php';
 require_once '../includes/config_mail.php';
+require_once '../includes/mail_inscription.php';
 
 cslmdb_assurer_schema_phase1($mysqli);
+cslmdb_assurer_colonne_mail_inscription($mysqli);
 
 session_start();
 
@@ -64,6 +66,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['maj_confidentialite_a
         cslmdb_log_audit($mysqli, 'annuaire_settings_maj', 'site_settings', null, 'Paramètres de visibilité annuaire mis à jour');
         $_SESSION['message'] = "Les règles de confidentialité de l'annuaire public ont été enregistrées.";
         $_SESSION['type_message'] = "success";
+    }
+    rediriger(cslmdb_build_membres_redirect($ret_tab, $ret_prof, $ret_q));
+}
+
+// Envoi groupé des e-mails d'accusé d'inscription aux membres en attente
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['envoyer_mails_attente_lot'])) {
+    $ret_tab = (string) ($_POST['tab'] ?? 'attente');
+    $ret_prof = strtolower(trim((string) ($_POST['return_profil'] ?? 'tous')));
+    $ret_q = trim((string) ($_POST['return_q'] ?? ''));
+
+    if (!cslmdb_verifier_csrf($_POST['csrf_token'] ?? '')) {
+        $_SESSION['message'] = "Jeton de sécurité expiré. Veuillez réessayer.";
+        $_SESSION['type_message'] = "error";
+    } else {
+        $mode_lot = (($_POST['mode_lot'] ?? 'non_notifies') === 'tous') ? 'tous' : 'non_notifies';
+        try {
+            $sqlLot = "SELECT id, nom, prenom, email, telephone
+                       FROM membres
+                       WHERE statut = 'en_attente'
+                         AND email IS NOT NULL
+                         AND TRIM(email) <> ''";
+            if ($mode_lot === 'non_notifies') {
+                $sqlLot .= " AND mail_inscription_envoye_at IS NULL";
+            }
+            $sqlLot .= " ORDER BY date_candidature DESC";
+
+            $resLot = $mysqli->query($sqlLot);
+            $candidats = $resLot ? $resLot->fetch_all(MYSQLI_ASSOC) : [];
+
+            if (empty($candidats)) {
+                $_SESSION['message'] = "Aucun membre en attente avec adresse e-mail valide à notifier.";
+                $_SESSION['type_message'] = "info";
+            } else {
+                $resEnvoi = cslmdb_envoyer_lot_mail_inscription_recue($mysqli, $candidats);
+                $nbSent = (int) ($resEnvoi['sent'] ?? 0);
+                $nbFailed = (int) ($resEnvoi['failed'] ?? 0);
+                $errSmtp = trim((string) ($resEnvoi['error'] ?? ''));
+
+                cslmdb_log_audit(
+                    $mysqli,
+                    'membre_mail_inscription_lot',
+                    'membres',
+                    null,
+                    "mode={$mode_lot}; sent={$nbSent}; failed={$nbFailed}"
+                );
+
+                if ($nbSent > 0 && $nbFailed === 0) {
+                    $_SESSION['message'] = "<strong>{$nbSent}</strong> e-mail(s) d'accusé d'inscription et d'instructions de paiement envoyé(s) avec succès.";
+                    $_SESSION['type_message'] = "success";
+                } elseif ($nbSent > 0) {
+                    $_SESSION['message'] = "<strong>{$nbSent}</strong> e-mail(s) envoyé(s), <strong>{$nbFailed}</strong> en échec" . ($errSmtp !== '' ? " (" . e($errSmtp) . ")" : "") . ".";
+                    $_SESSION['type_message'] = "warning";
+                } else {
+                    $_SESSION['message'] = "Aucun e-mail n'a pu être envoyé ({$nbFailed} échec(s))" . ($errSmtp !== '' ? " : " . e($errSmtp) : "") . ".";
+                    $_SESSION['type_message'] = "error";
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('CSLMDB lot mail inscription error: ' . $e->getMessage());
+            $_SESSION['message'] = "Une erreur est survenue lors de l'envoi groupé des e-mails.";
+            $_SESSION['type_message'] = "error";
+        }
     }
     rediriger(cslmdb_build_membres_redirect($ret_tab, $ret_prof, $ret_q));
 }
@@ -349,6 +413,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'], $_POST['id'
             $_SESSION['message'] = "Une erreur est survenue lors de la dévalidation du membre.";
             $_SESSION['type_message'] = "error";
         }
+    } elseif ($action === 'envoyer_mail_attente') {
+        try {
+            $stmtM = $mysqli->prepare("SELECT id, nom, prenom, email, telephone, statut FROM membres WHERE id = ? LIMIT 1");
+            $stmtM->bind_param("i", $id);
+            $stmtM->execute();
+            $mRow = $stmtM->get_result()->fetch_assoc();
+            $stmtM->close();
+
+            if (!$mRow) {
+                $_SESSION['message'] = "Membre introuvable.";
+                $_SESSION['type_message'] = "error";
+            } elseif (empty($mRow['email']) || filter_var($mRow['email'], FILTER_VALIDATE_EMAIL) === false) {
+                $_SESSION['message'] = "Impossible d'envoyer l'e-mail : ce membre ne possède pas d'adresse e-mail valide.";
+                $_SESSION['type_message'] = "warning";
+            } else {
+                $resUnit = cslmdb_envoyer_mail_inscription_recue($mRow, $mysqli);
+                if (!empty($resUnit['ok'])) {
+                    cslmdb_log_audit($mysqli, 'membre_mail_inscription_envoye', 'membre', $id, 'email=' . $mRow['email']);
+                    $_SESSION['message'] = "E-mail d'accusé d'inscription envoyé à <strong>" . e($mRow['prenom'] . ' ' . $mRow['nom']) . "</strong> (" . e($mRow['email']) . ").";
+                    $_SESSION['type_message'] = "success";
+                } else {
+                    $_SESSION['message'] = "Échec d'envoi de l'e-mail à " . e($mRow['email']) . (!empty($resUnit['error']) ? " : " . e($resUnit['error']) : "") . ".";
+                    $_SESSION['type_message'] = "error";
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('CSLMDB envoyer_mail_attente error: ' . $e->getMessage());
+            $_SESSION['message'] = "Une erreur est survenue lors de l'envoi de l'e-mail.";
+            $_SESSION['type_message'] = "error";
+        }
     }
 
     rediriger(cslmdb_build_membres_redirect($current_tab_for_redirect, $current_profil_for_redirect, $current_q_for_redirect));
@@ -357,6 +451,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'], $_POST['id'
 // Récupérer les commissions actives, réglages annuaire et membres (avec filtres profil + recherche)
 $stats_profils = cslmdb_statistiques_profils($mysqli);
 $annuaire_settings = cslmdb_get_settings($mysqli);
+$stats_mail_attente = ['total' => 0, 'avec_email' => 0, 'non_notifies' => 0, 'sans_email' => 0];
+try {
+    $resMailStats = $mysqli->query("
+        SELECT
+            COUNT(*) AS total,
+            SUM(CASE WHEN email IS NOT NULL AND TRIM(email) <> '' THEN 1 ELSE 0 END) AS avec_email,
+            SUM(CASE WHEN email IS NOT NULL AND TRIM(email) <> '' AND mail_inscription_envoye_at IS NULL THEN 1 ELSE 0 END) AS non_notifies,
+            SUM(CASE WHEN email IS NULL OR TRIM(email) = '' THEN 1 ELSE 0 END) AS sans_email
+        FROM membres
+        WHERE statut = 'en_attente'
+    ");
+    if ($resMailStats && ($rStats = $resMailStats->fetch_assoc())) {
+        $stats_mail_attente = [
+            'total'        => (int) ($rStats['total'] ?? 0),
+            'avec_email'   => (int) ($rStats['avec_email'] ?? 0),
+            'non_notifies' => (int) ($rStats['non_notifies'] ?? 0),
+            'sans_email'   => (int) ($rStats['sans_email'] ?? 0),
+        ];
+    }
+} catch (Throwable $e) {
+    error_log('CSLMDB stats mail attente warning: ' . $e->getMessage());
+}
 $commissions_liste = [];
 try {
     if ($resComm = $mysqli->query("SELECT id, nom FROM commissions WHERE actif = 1 ORDER BY ordre_affichage ASC, nom ASC")) {
@@ -509,11 +625,11 @@ main {
 @media (min-width: 768px) {
     .table th:nth-child(1), .table td:nth-child(1) { width: 21%; } /* Nom complet */
     .table th:nth-child(2), .table td:nth-child(2) { width: 11%; } /* Type */
-    .table th:nth-child(3), .table td:nth-child(3) { width: 17%; } /* Profil / Détails */
+    .table th:nth-child(3), .table td:nth-child(3) { width: 15%; } /* Profil / Détails */
     .table th:nth-child(4), .table td:nth-child(4) { width: 15%; } /* Email */
     .table th:nth-child(5), .table td:nth-child(5) { width: 11%; } /* Téléphone */
     .table th:nth-child(6), .table td:nth-child(6) { width: 9%; }  /* Date */
-    .table th:nth-child(7), .table td:nth-child(7) { width: 16%; min-width: 155px; } /* Actions */
+    .table th:nth-child(7), .table td:nth-child(7) { width: 18%; min-width: 175px; } /* Actions */
     .details-btn-mobile { display: none !important; }
     .btn-group-sm { display: flex !important; }
 }
@@ -672,6 +788,47 @@ main {
                     <div class="tab-content" id="membresTabContent">
                         <!-- Tableau des candidatures en attente -->
                         <div class="tab-pane fade <?php echo ($active_tab === 'attente') ? 'show active' : ''; ?>" id="attente" role="tabpanel" aria-labelledby="attente-tab">
+                            <?php if ($stats_mail_attente['total'] > 0): ?>
+                                <div class="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2 m-3 mb-2">
+                                    <div class="small">
+                                        <i class="fas fa-envelope-open-text text-primary me-1"></i>
+                                        <strong>Notifications d'inscription (frais 500 F CFA) :</strong>
+                                        <span class="badge bg-primary ms-1"><?php echo (int) $stats_mail_attente['avec_email']; ?> avec e-mail</span>
+                                        <span class="badge bg-warning text-dark ms-1"><?php echo (int) $stats_mail_attente['non_notifies']; ?> non notifié(s)</span>
+                                        <?php if ($stats_mail_attente['sans_email'] > 0): ?>
+                                            <span class="badge bg-secondary ms-1"><?php echo (int) $stats_mail_attente['sans_email']; ?> sans e-mail</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <?php if ($stats_mail_attente['avec_email'] > 0): ?>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <?php if ($stats_mail_attente['non_notifies'] > 0): ?>
+                                                <form method="post" action="gestion-membres.php" class="d-inline" onsubmit="return confirm('Envoyer l\'e-mail d\'accusé d\'inscription (frais 500 F CFA + connexion carte) aux <?php echo (int) $stats_mail_attente['non_notifies']; ?> membre(s) en attente non encore notifié(s) ?');">
+                                                    <?php echo cslmdb_csrf_input(); ?>
+                                                    <input type="hidden" name="envoyer_mails_attente_lot" value="1">
+                                                    <input type="hidden" name="mode_lot" value="non_notifies">
+                                                    <input type="hidden" name="tab" value="attente">
+                                                    <input type="hidden" name="return_profil" value="<?php echo htmlspecialchars($filtre_profil); ?>">
+                                                    <input type="hidden" name="return_q" value="<?php echo htmlspecialchars($recherche_q); ?>">
+                                                    <button type="submit" class="btn btn-sm btn-warning text-dark fw-semibold">
+                                                        <i class="fas fa-paper-plane me-1"></i> Envoyer aux non notifiés (<?php echo (int) $stats_mail_attente['non_notifies']; ?>)
+                                                    </button>
+                                                </form>
+                                            <?php endif; ?>
+                                            <form method="post" action="gestion-membres.php" class="d-inline" onsubmit="return confirm('Envoyer / renvoyer l\'e-mail d\'accusé d\'inscription et de paiement des frais à tous les <?php echo (int) $stats_mail_attente['avec_email']; ?> membre(s) en attente disposant d\'un e-mail ?');">
+                                                <?php echo cslmdb_csrf_input(); ?>
+                                                <input type="hidden" name="envoyer_mails_attente_lot" value="1">
+                                                <input type="hidden" name="mode_lot" value="tous">
+                                                <input type="hidden" name="tab" value="attente">
+                                                <input type="hidden" name="return_profil" value="<?php echo htmlspecialchars($filtre_profil); ?>">
+                                                <input type="hidden" name="return_q" value="<?php echo htmlspecialchars($recherche_q); ?>">
+                                                <button type="submit" class="btn btn-sm btn-outline-primary">
+                                                    <i class="fas fa-envelope me-1"></i> Envoyer / renvoyer à tous (<?php echo (int) $stats_mail_attente['avec_email']; ?>)
+                                                </button>
+                                            </form>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endif; ?>
                             <?php if (empty($membresAttente)): ?>
                                 <div class="alert alert-info mt-3 mx-3">
                                     <i class="fas fa-info-circle me-2"></i> Aucune candidature en attente<?php echo ($filtre_profil !== 'tous' || $recherche_q !== '') ? ' pour ce filtre' : ''; ?>.
@@ -708,7 +865,17 @@ main {
                                                         </span>
                                                     </td>
                                                     <td title="<?php echo e($resume_p); ?>"><?php echo e($resume_p); ?></td>
-                                                    <td title="<?php echo e($membre['email'] ?: '—'); ?>"><?php echo e($membre['email'] ?: '—'); ?></td>
+                                                    <td title="<?php echo e($membre['email'] ?: '—'); ?>">
+                                                        <?php echo e($membre['email'] ?: '—'); ?>
+                                                        <?php if (!empty($membre['email'])): ?>
+                                                            <br>
+                                                            <?php if (!empty($membre['mail_inscription_envoye_at'])): ?>
+                                                                <span class="badge bg-success bg-opacity-75" style="font-size:0.65rem;" title="E-mail envoyé le <?php echo e($membre['mail_inscription_envoye_at']); ?>"><i class="fas fa-check me-1"></i>Mail envoyé</span>
+                                                            <?php else: ?>
+                                                                <span class="badge bg-warning text-dark" style="font-size:0.65rem;"><i class="fas fa-clock me-1"></i>Non notifié</span>
+                                                            <?php endif; ?>
+                                                        <?php endif; ?>
+                                                    </td>
                                                     <td><?php echo e($membre['telephone']); ?></td>
                                                     <td><?php echo formaterDate($membre['date_candidature']); ?></td>
                                                     <td class="actions-cell">
@@ -722,6 +889,13 @@ main {
                                                                     onclick="executerActionMembre('valider', <?php echo (int) $membre['id']; ?>, 'attente', 'Valider l\'inscription de ce membre et générer automatiquement sa carte officielle CSLMDB ?')">
                                                                 <i class="fas fa-check"></i>
                                                             </button>
+                                                            <?php if (!empty($membre['email'])): ?>
+                                                                <button type="button" class="btn btn-warning text-dark"
+                                                                        title="Envoyer / renvoyer l'e-mail d'accusé d'inscription (frais 500 F CFA)"
+                                                                        onclick="executerActionMembre('envoyer_mail_attente', <?php echo (int) $membre['id']; ?>, 'attente', 'Envoyer l\'e-mail d\'accusé d\'inscription et de règlement des frais (500 F CFA) à ce membre ?')">
+                                                                    <i class="fas fa-envelope"></i>
+                                                                </button>
+                                                            <?php endif; ?>
                                                             <button type="button" class="btn btn-primary"
                                                                     title="Modifier les informations"
                                                                     onclick="ouvrirModalEditionMembre(<?php echo (int) $membre['id']; ?>, 'attente')">
@@ -951,6 +1125,11 @@ foreach ($groupes_drawers as $tab_code => $liste_m):
                 <button type="button" class="btn btn-sm btn-success" onclick="executerActionMembre('valider', <?php echo $mid; ?>, 'attente', 'Valider cette candidature et générer la carte officielle ?')">
                     <i class="fas fa-check me-1"></i> Valider
                 </button>
+                <?php if (!empty($membre['email'])): ?>
+                    <button type="button" class="btn btn-sm btn-warning text-dark" onclick="executerActionMembre('envoyer_mail_attente', <?php echo $mid; ?>, 'attente', 'Envoyer l\'e-mail d\'accusé d\'inscription et de règlement des frais (500 F CFA) à ce membre ?')">
+                        <i class="fas fa-envelope me-1"></i> Mail frais
+                    </button>
+                <?php endif; ?>
                 <button type="button" class="btn btn-sm btn-danger" onclick="executerActionMembre('refuser', <?php echo $mid; ?>, 'attente', 'Voulez-vous vraiment refuser cette candidature ?')">
                     <i class="fas fa-times me-1"></i> Refuser
                 </button>

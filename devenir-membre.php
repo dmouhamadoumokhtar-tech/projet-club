@@ -8,8 +8,10 @@ require_once 'includes/db.php';
 require_once 'includes/fonctions.php';
 require_once 'includes/cartes_membres.php';
 require_once 'includes/plateforme.php';
+require_once 'includes/mail_inscription.php';
 
 cslmdb_assurer_schema_phase1($mysqli);
+cslmdb_assurer_colonne_mail_inscription($mysqli);
 
 session_start();
 
@@ -173,8 +175,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $mot_de_passe_hache
                     );
                     $stmt->execute();
+                    $nouveau_membre_id = (int) $mysqli->insert_id;
 
-                    $_SESSION['message'] = "Votre candidature a été enregistrée avec succès. Nous l'examinerons dans les plus brefs délais.<br><strong>Pour devenir membre à part entière, vous devez régler 500 F CFA auprès du trésorier du club (75 642 91 13 / 78 244 01 70).</strong>";
+                    $mail_recap_envoye = false;
+                    if ($email_bdd !== null && $email_bdd !== '') {
+                        try {
+                            $resMail = cslmdb_envoyer_mail_inscription_recue([
+                                'id'        => $nouveau_membre_id,
+                                'prenom'    => $prenom,
+                                'nom'       => $nom,
+                                'email'     => $email_bdd,
+                                'telephone' => $telephone_normalise,
+                            ], $mysqli);
+                            $mail_recap_envoye = !empty($resMail['ok']);
+                            if (!$mail_recap_envoye && !empty($resMail['error'])) {
+                                error_log('CSLMDB mail inscription auto failed for #' . $nouveau_membre_id . ': ' . $resMail['error']);
+                            }
+                        } catch (Throwable $mailErr) {
+                            error_log('CSLMDB mail inscription auto warning: ' . $mailErr->getMessage());
+                        }
+                    }
+
+                    $msgSucces = "Votre candidature a été enregistrée avec succès. Nous l'examinerons dans les plus brefs délais.<br><strong>Pour devenir membre à part entière, vous devez régler 500 F CFA auprès du trésorier du club (75 642 91 13 / 78 244 01 70).</strong>";
+                    if ($mail_recap_envoye) {
+                        $msgSucces .= "<br>Un e-mail récapitulatif contenant les étapes de règlement et d'accès à votre carte après connexion vient d'être envoyé à <strong>" . e($email_bdd) . "</strong>.";
+                    }
+                    $_SESSION['message'] = $msgSucces;
                     $_SESSION['type_message'] = "success";
                     rediriger('index.php');
                 } catch (Throwable $e) {
@@ -428,6 +454,7 @@ require_once 'includes/header.php';
                                 <span class="input-group-text bg-transparent border-end-0 text-accent" style="border-color: rgba(255,255,255,0.1);"><i class="fas fa-envelope"></i></span>
                                 <input type="email" class="form-control form-control-glass border-start-0 ps-0 <?php echo isset($erreurs['email']) ? 'is-invalid' : ''; ?>" id="email" name="email" value="<?php echo e($email); ?>" placeholder="exemple@gmail.com">
                             </div>
+                            <div class="form-text text-muted small mt-1">Renseignez votre e-mail pour recevoir la confirmation de votre inscription, les instructions de règlement des frais et l'avis d'activation de votre carte.</div>
                             <div class="invalid-feedback d-block">
                                 <?php echo isset($erreurs['email']) ? e($erreurs['email']) : ''; ?>
                             </div>

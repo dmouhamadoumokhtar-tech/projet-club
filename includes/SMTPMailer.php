@@ -45,39 +45,72 @@ class SMTPMailer {
      * Retourne ['sent' => int, 'failed' => int, 'error' => string].
      */
     public function sendBatch(array $recipients, $subject, $message, $headers = []) {
-        $this->lastError = '';
-        $validRecipients = [];
+        $items = [];
         foreach ($recipients as $addr) {
-            $clean = trim((string) $addr);
-            if ($clean !== '' && filter_var($clean, FILTER_VALIDATE_EMAIL) !== false) {
-                $validRecipients[strtolower($clean)] = $clean;
+            $items[] = [
+                'id'      => null,
+                'to'      => $addr,
+                'subject' => $subject,
+                'message' => $message,
+            ];
+        }
+        $res = $this->sendPersonalizedBatch($items, $headers);
+        return [
+            'sent'   => $res['sent'],
+            'failed' => $res['failed'],
+            'error'  => $res['error'],
+        ];
+    }
+
+    /**
+     * Envoie des e-mails personnalisés sur UNE seule session SMTP/TLS.
+     * Chaque élément de $items : ['id' => mixed, 'to' => string, 'subject' => string, 'message' => string].
+     * Retourne ['sent' => int, 'failed' => int, 'sent_ids' => array, 'error' => string].
+     */
+    public function sendPersonalizedBatch(array $items, array $headers = []) {
+        $this->lastError = '';
+        $validItems = [];
+        foreach ($items as $item) {
+            $clean = trim((string) ($item['to'] ?? ''));
+            if ($clean === '' || filter_var($clean, FILTER_VALIDATE_EMAIL) === false) {
+                continue;
+            }
+            $key = strtolower($clean);
+            if (!isset($validItems[$key])) {
+                $validItems[$key] = [
+                    'id'      => $item['id'] ?? null,
+                    'to'      => $clean,
+                    'subject' => (string) ($item['subject'] ?? ''),
+                    'message' => (string) ($item['message'] ?? ''),
+                ];
             }
         }
-        if (empty($validRecipients)) {
+        if (empty($validItems)) {
             $this->lastError = 'Aucun destinataire valide.';
-            return ['sent' => 0, 'failed' => 0, 'error' => $this->lastError];
+            return ['sent' => 0, 'failed' => 0, 'sent_ids' => [], 'error' => $this->lastError];
         }
 
         if ($this->username === '' || $this->password === '') {
             $this->lastError = 'Configuration SMTP incomplète (SMTP_USER ou SMTP_PASS manquant).';
             $this->log('ERREUR CONFIG: ' . $this->lastError);
-            return ['sent' => 0, 'failed' => count($validRecipients), 'error' => $this->lastError];
+            return ['sent' => 0, 'failed' => count($validItems), 'sent_ids' => [], 'error' => $this->lastError];
         }
 
         if (!$this->connect()) {
-            return ['sent' => 0, 'failed' => count($validRecipients), 'error' => $this->lastError];
+            return ['sent' => 0, 'failed' => count($validItems), 'sent_ids' => [], 'error' => $this->lastError];
         }
 
         if (!$this->auth()) {
             $this->disconnect();
-            return ['sent' => 0, 'failed' => count($validRecipients), 'error' => $this->lastError];
+            return ['sent' => 0, 'failed' => count($validItems), 'sent_ids' => [], 'error' => $this->lastError];
         }
 
         $sent = 0;
         $failed = 0;
+        $sentIds = [];
         $first = true;
 
-        foreach ($validRecipients as $to) {
+        foreach ($validItems as $entry) {
             if (!$first) {
                 if (!$this->sendCommand('RSET')) {
                     $failed++;
@@ -86,8 +119,11 @@ class SMTPMailer {
             }
             $first = false;
 
-            if ($this->sendSingleOnOpenConnection($to, $subject, $message, $headers)) {
+            if ($this->sendSingleOnOpenConnection($entry['to'], $entry['subject'], $entry['message'], $headers)) {
                 $sent++;
+                if ($entry['id'] !== null && $entry['id'] !== '') {
+                    $sentIds[] = $entry['id'];
+                }
             } else {
                 $failed++;
                 // Tentative de réinitialisation propre pour le destinataire suivant
@@ -96,7 +132,7 @@ class SMTPMailer {
         }
 
         $this->disconnect();
-        return ['sent' => $sent, 'failed' => $failed, 'error' => $this->lastError];
+        return ['sent' => $sent, 'failed' => $failed, 'sent_ids' => $sentIds, 'error' => $this->lastError];
     }
 
     private function sendSingleOnOpenConnection($to, $subject, $message, $headers = []) {
