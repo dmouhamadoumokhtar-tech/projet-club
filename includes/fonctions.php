@@ -264,3 +264,25 @@ if (!function_exists('tronquerTexte')) {
         return rtrim($tronque) . '...';
     }
 }
+
+if (!function_exists('cslmdb_frais_inscription_par_profil')) {
+    /**
+     * Retourne les frais d'adhésion applicables selon le type de profil
+     * (500 F CFA pour les élèves, 5 000 F CFA pour les professeurs et autres membres).
+     */
+    function cslmdb_frais_inscription_par_profil($profile_type) {
+        $type = strtolower(trim((string) ($profile_type ?? 'eleve')));
+        if ($type === 'professeur' || $type === 'autre') {
+            return [
+                'montant' => 5000,
+                'libelle' => '5 000 F CFA',
+                'profil'  => ($type === 'professeur') ? 'Professeur' : 'Autre membre',
+            ];
+        }
+        return [
+            'montant' => 500,
+            'libelle' => '500 F CFA',
+            'profil'  => 'Élève',
+        ];
+    }
+}

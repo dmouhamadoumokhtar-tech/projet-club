@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['envoyer_mails_attente
     } else {
         $mode_lot = (($_POST['mode_lot'] ?? 'non_notifies') === 'tous') ? 'tous' : 'non_notifies';
         try {
-            $sqlLot = "SELECT id, nom, prenom, email, telephone
+            $sqlLot = "SELECT id, nom, prenom, email, telephone, profile_type
                        FROM membres
                        WHERE statut = 'en_attente'
                          AND email IS NOT NULL
@@ -415,7 +415,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'], $_POST['id'
         }
     } elseif ($action === 'envoyer_mail_attente') {
         try {
-            $stmtM = $mysqli->prepare("SELECT id, nom, prenom, email, telephone, statut FROM membres WHERE id = ? LIMIT 1");
+            $stmtM = $mysqli->prepare("SELECT id, nom, prenom, email, telephone, profile_type, statut FROM membres WHERE id = ? LIMIT 1");
             $stmtM->bind_param("i", $id);
             $stmtM->execute();
             $mRow = $stmtM->get_result()->fetch_assoc();
@@ -792,7 +792,7 @@ main {
                                 <div class="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2 m-3 mb-2">
                                     <div class="small">
                                         <i class="fas fa-envelope-open-text text-primary me-1"></i>
-                                        <strong>Notifications d'inscription (frais 500 F CFA) :</strong>
+                                        <strong>Notifications d'inscription (500 F CFA élèves / 5 000 F CFA profs &amp; autres) :</strong>
                                         <span class="badge bg-primary ms-1"><?php echo (int) $stats_mail_attente['avec_email']; ?> avec e-mail</span>
                                         <span class="badge bg-warning text-dark ms-1"><?php echo (int) $stats_mail_attente['non_notifies']; ?> non notifié(s)</span>
                                         <?php if ($stats_mail_attente['sans_email'] > 0): ?>
@@ -802,7 +802,7 @@ main {
                                     <?php if ($stats_mail_attente['avec_email'] > 0): ?>
                                         <div class="d-flex flex-wrap gap-2">
                                             <?php if ($stats_mail_attente['non_notifies'] > 0): ?>
-                                                <form method="post" action="gestion-membres.php" class="d-inline" onsubmit="return confirm('Envoyer l\'e-mail d\'accusé d\'inscription (frais 500 F CFA + connexion carte) aux <?php echo (int) $stats_mail_attente['non_notifies']; ?> membre(s) en attente non encore notifié(s) ?');">
+                                                <form method="post" action="gestion-membres.php" class="d-inline" onsubmit="return confirm('Envoyer l\'e-mail d\'accusé d\'inscription (tarif adapté selon le profil + connexion carte) aux <?php echo (int) $stats_mail_attente['non_notifies']; ?> membre(s) en attente non encore notifié(s) ?');">
                                                     <?php echo cslmdb_csrf_input(); ?>
                                                     <input type="hidden" name="envoyer_mails_attente_lot" value="1">
                                                     <input type="hidden" name="mode_lot" value="non_notifies">
@@ -814,7 +814,7 @@ main {
                                                     </button>
                                                 </form>
                                             <?php endif; ?>
-                                            <form method="post" action="gestion-membres.php" class="d-inline" onsubmit="return confirm('Envoyer / renvoyer l\'e-mail d\'accusé d\'inscription et de paiement des frais à tous les <?php echo (int) $stats_mail_attente['avec_email']; ?> membre(s) en attente disposant d\'un e-mail ?');">
+                                            <form method="post" action="gestion-membres.php" class="d-inline" onsubmit="return confirm('Envoyer / renvoyer l\'e-mail d\'accusé d\'inscription et de paiement des frais (selon le profil) à tous les <?php echo (int) $stats_mail_attente['avec_email']; ?> membre(s) en attente disposant d\'un e-mail ?');">
                                                 <?php echo cslmdb_csrf_input(); ?>
                                                 <input type="hidden" name="envoyer_mails_attente_lot" value="1">
                                                 <input type="hidden" name="mode_lot" value="tous">
@@ -851,6 +851,7 @@ main {
                                             <?php foreach ($membresAttente as $membre):
                                                 $badge_p = cslmdb_badge_profile_type($membre['profile_type'] ?? 'eleve');
                                                 $resume_p = cslmdb_resumer_profil_membre($membre);
+                                                $frais_m = cslmdb_frais_inscription_par_profil($membre['profile_type'] ?? 'eleve');
                                             ?>
                                                 <tr>
                                                     <td title="<?php echo e($membre['nom'] . ' ' . $membre['prenom']); ?>">
@@ -891,8 +892,8 @@ main {
                                                             </button>
                                                             <?php if (!empty($membre['email'])): ?>
                                                                 <button type="button" class="btn btn-warning text-dark"
-                                                                        title="Envoyer / renvoyer l'e-mail d'accusé d'inscription (frais 500 F CFA)"
-                                                                        onclick="executerActionMembre('envoyer_mail_attente', <?php echo (int) $membre['id']; ?>, 'attente', 'Envoyer l\'e-mail d\'accusé d\'inscription et de règlement des frais (500 F CFA) à ce membre ?')">
+                                                                        title="Envoyer / renvoyer l'e-mail d'accusé d'inscription (frais <?php echo htmlspecialchars($frais_m['libelle']); ?>)"
+                                                                        onclick="executerActionMembre('envoyer_mail_attente', <?php echo (int) $membre['id']; ?>, 'attente', 'Envoyer l\'e-mail d\'accusé d\'inscription et de règlement des frais (<?php echo htmlspecialchars($frais_m['libelle']); ?>) à ce membre ?')">
                                                                     <i class="fas fa-envelope"></i>
                                                                 </button>
                                                             <?php endif; ?>
@@ -1121,12 +1122,14 @@ foreach ($groupes_drawers as $tab_code => $liste_m):
             <button type="button" class="btn btn-sm btn-primary" onclick="closeDrawer(<?php echo $mid; ?>); ouvrirModalEditionMembre(<?php echo $mid; ?>, '<?php echo $tab_code; ?>')">
                 <i class="fas fa-edit me-1"></i> Modifier
             </button>
-            <?php if ($tab_code === 'attente'): ?>
+            <?php if ($tab_code === 'attente'):
+                $frais_drawer = cslmdb_frais_inscription_par_profil($membre['profile_type'] ?? 'eleve');
+            ?>
                 <button type="button" class="btn btn-sm btn-success" onclick="executerActionMembre('valider', <?php echo $mid; ?>, 'attente', 'Valider cette candidature et générer la carte officielle ?')">
                     <i class="fas fa-check me-1"></i> Valider
                 </button>
                 <?php if (!empty($membre['email'])): ?>
-                    <button type="button" class="btn btn-sm btn-warning text-dark" onclick="executerActionMembre('envoyer_mail_attente', <?php echo $mid; ?>, 'attente', 'Envoyer l\'e-mail d\'accusé d\'inscription et de règlement des frais (500 F CFA) à ce membre ?')">
+                    <button type="button" class="btn btn-sm btn-warning text-dark" onclick="executerActionMembre('envoyer_mail_attente', <?php echo $mid; ?>, 'attente', 'Envoyer l\'e-mail d\'accusé d\'inscription et de règlement des frais (<?php echo htmlspecialchars($frais_drawer['libelle']); ?>) à ce membre ?')">
                         <i class="fas fa-envelope me-1"></i> Mail frais
                     </button>
                 <?php endif; ?>

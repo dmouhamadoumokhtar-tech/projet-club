@@ -588,13 +588,15 @@ require_once 'includes/header.php';
                         </div>
                     <?php endif; ?>
 
-                    <?php if ($membre['statut'] === 'en_attente'): ?>
+                    <?php if ($membre['statut'] === 'en_attente'):
+                        $fraisMembre = cslmdb_frais_inscription_par_profil($membre['profile_type'] ?? 'eleve');
+                    ?>
                         <div class="alert glass-alert mb-3 text-start">
                             <div class="d-flex">
                                 <div class="me-2"><i class="fas fa-exclamation-triangle text-warning"></i></div>
                                 <div>
-                                    <h6 class="alert-heading fs-6 fw-bold mb-1">Cotisation requise</h6>
-                                    <p class="mb-0 small">Réglez <strong>500 FCFA</strong> au trésorier (75 642 91 13 / 78 244 01 70) pour activer votre compte et recevoir votre carte officielle.</p>
+                                    <h6 class="alert-heading fs-6 fw-bold mb-1">Cotisation requise (<?php echo e($fraisMembre['profil']); ?>)</h6>
+                                    <p class="mb-0 small">Réglez <strong><?php echo e($fraisMembre['libelle']); ?></strong> au trésorier (75 642 91 13 / 78 244 01 70) pour activer votre compte et recevoir votre carte officielle.</p>
                                 </div>
                             </div>
                         </div>

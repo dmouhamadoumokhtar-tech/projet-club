@@ -181,11 +181,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($email_bdd !== null && $email_bdd !== '') {
                         try {
                             $resMail = cslmdb_envoyer_mail_inscription_recue([
-                                'id'        => $nouveau_membre_id,
-                                'prenom'    => $prenom,
-                                'nom'       => $nom,
-                                'email'     => $email_bdd,
-                                'telephone' => $telephone_normalise,
+                                'id'           => $nouveau_membre_id,
+                                'prenom'       => $prenom,
+                                'nom'          => $nom,
+                                'email'        => $email_bdd,
+                                'telephone'    => $telephone_normalise,
+                                'profile_type' => $profile_type,
                             ], $mysqli);
                             $mail_recap_envoye = !empty($resMail['ok']);
                             if (!$mail_recap_envoye && !empty($resMail['error'])) {
@@ -196,7 +197,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     }
 
-                    $msgSucces = "Votre candidature a été enregistrée avec succès. Nous l'examinerons dans les plus brefs délais.<br><strong>Pour devenir membre à part entière, vous devez régler 500 F CFA auprès du trésorier du club (75 642 91 13 / 78 244 01 70).</strong>";
+                    $fraisInfo = cslmdb_frais_inscription_par_profil($profile_type);
+                    $msgSucces = "Votre candidature a été enregistrée avec succès. Nous l'examinerons dans les plus brefs délais.<br><strong>Pour devenir membre à part entière (" . e($fraisInfo['profil']) . "), vous devez régler " . e($fraisInfo['libelle']) . " auprès du trésorier du club (75 642 91 13 / 78 244 01 70).</strong>";
                     if ($mail_recap_envoye) {
                         $msgSucces .= "<br>Un e-mail récapitulatif contenant les étapes de règlement et d'accès à votre carte après connexion vient d'être envoyé à <strong>" . e($email_bdd) . "</strong>.";
                     }
@@ -323,7 +325,7 @@ require_once 'includes/header.php';
                             <div class="d-flex">
                                 <i class="fas fa-coins fs-4 me-3 mt-1 text-warning"></i>
                                 <div>
-                                    <strong>Cotisation :</strong> Pour finaliser votre adhésion, une cotisation de <strong>500 F CFA</strong> est requise auprès du trésorier.<br>
+                                    <strong>Cotisation :</strong> Pour finaliser votre adhésion, une cotisation est requise auprès du trésorier : <strong>500 F CFA</strong> pour les <strong>Élèves</strong> et <strong>5 000 F CFA</strong> pour les <strong>Professeurs et Autres</strong>.<br>
                                     <span class="small text-muted mt-1 d-block">Contacts Trésorerie : 75 642 91 13 / 78 244 01 70</span>
                                 </div>
                             </div>

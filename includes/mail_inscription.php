@@ -40,7 +40,7 @@ if (!function_exists('cslmdb_construire_mail_inscription_recue')) {
     /**
      * Construit le sujet et le contenu HTML de l'e-mail d'accusé de réception d'inscription.
      */
-    function cslmdb_construire_mail_inscription_recue($prenom, $nom, $email = '', $telephone = '') {
+    function cslmdb_construire_mail_inscription_recue($prenom, $nom, $email = '', $telephone = '', $profile_type = 'eleve') {
         $prenomClean = trim((string) $prenom);
         $nomClean = trim((string) $nom);
         $nomComplet = trim($prenomClean . ' ' . $nomClean);
@@ -48,7 +48,18 @@ if (!function_exists('cslmdb_construire_mail_inscription_recue')) {
             $nomComplet = 'candidat(e)';
         }
 
+        if (function_exists('cslmdb_frais_inscription_par_profil')) {
+            $fraisInfo = cslmdb_frais_inscription_par_profil($profile_type);
+        } else {
+            $pt = strtolower(trim((string) ($profile_type ?? 'eleve')));
+            $fraisInfo = ($pt === 'professeur' || $pt === 'autre')
+                ? ['montant' => 5000, 'libelle' => '5 000 F CFA', 'profil' => ($pt === 'professeur' ? 'Professeur' : 'Autre membre')]
+                : ['montant' => 500, 'libelle' => '500 F CFA', 'profil' => 'Élève'];
+        }
+
         $safeNomComplet = htmlspecialchars(html_entity_decode($nomComplet, ENT_QUOTES | ENT_HTML5, 'UTF-8'), ENT_QUOTES, 'UTF-8');
+        $safeFrais = htmlspecialchars($fraisInfo['libelle'], ENT_QUOTES, 'UTF-8');
+        $safeProfil = htmlspecialchars($fraisInfo['profil'], ENT_QUOTES, 'UTF-8');
         $safeEmail = htmlspecialchars(trim((string) $email), ENT_QUOTES, 'UTF-8');
         $safeTel = htmlspecialchars(trim((string) $telephone), ENT_QUOTES, 'UTF-8');
 
@@ -101,7 +112,7 @@ if (!function_exists('cslmdb_construire_mail_inscription_recue')) {
 
               <div style=\"background-color:#eff6ff;border-left:4px solid #0d6efd;border-radius:6px;padding:14px 16px;margin:18px 0;\">
                 <div style=\"font-weight:700;color:#0a192f;margin-bottom:6px;\">Étape suivante : règlement des frais d'adhésion</div>
-                <p style=\"margin:0 0 8px;\">Votre dossier est actuellement <strong>en attente de validation par l'administration</strong>. Pour que votre inscription soit acceptée, merci de régler les frais d'inscription de <strong>500 F CFA</strong> auprès du trésorier du club :</p>
+                <p style=\"margin:0 0 8px;\">Votre dossier est actuellement <strong>en attente de validation par l'administration</strong>. Pour que votre inscription soit acceptée, merci de régler les frais d'inscription de <strong>{$safeFrais}</strong> (profil {$safeProfil}) auprès du trésorier du club :</p>
                 <div style=\"font-weight:700;color:#0d6efd;\">Contacts Trésorerie : 75 642 91 13 / 78 244 01 70</div>
               </div>
 
@@ -150,7 +161,8 @@ if (!function_exists('cslmdb_envoyer_mail_inscription_recue')) {
                 $membre['prenom'] ?? '',
                 $membre['nom'] ?? '',
                 $email,
-                $membre['telephone'] ?? ''
+                $membre['telephone'] ?? '',
+                $membre['profile_type'] ?? 'eleve'
             );
 
             $mailer = new SMTPMailer(SMTP_USER, SMTP_PASS);
@@ -205,7 +217,8 @@ if (!function_exists('cslmdb_envoyer_lot_mail_inscription_recue')) {
                 $m['prenom'] ?? '',
                 $m['nom'] ?? '',
                 $email,
-                $m['telephone'] ?? ''
+                $m['telephone'] ?? '',
+                $m['profile_type'] ?? 'eleve'
             );
             $items[] = [
                 'id'      => (int) ($m['id'] ?? 0),
