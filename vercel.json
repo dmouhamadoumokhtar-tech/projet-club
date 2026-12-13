@@ -45,6 +45,13 @@
       }
     },
     {
+      "src": "^/favicon\\.ico$",
+      "dest": "/assets/logo-cslmdb.png",
+      "headers": {
+        "cache-control": "public, max-age=86400"
+      }
+    },
+    {
       "src": "^/(.*)$",
       "dest": "/api/index.php"
     }
