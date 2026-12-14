@@ -31,6 +31,7 @@ Toutes les migrations sont **non destructives** (`CREATE TABLE IF NOT EXISTS`, `
 - `007` (`migrations/007_forum_mentorat_alumni.sql`) : Forum modéré (`forum_sujets`, `forum_reponses`, `signalements`), Mentorat bilatéral (`mentorat_demandes`, `mentorat_propositions`, `mentorat_seances`) et enrichissement `alumni_profiles` (`competences`, `disponible_mentorat`, `disponible_interventions`).
 - `008` (`migrations/008_presences_qr_palmares.sql`) : Présences QR sécurisées (`seances_presence`, `presences`) et Palmarès vérifié (`distinctions`).
 - `009` (`migrations/009_media_bibliotheque_impact_partenaires.sql`) : CSLMDB Media (`media_contenus`), Bibliothèque (`bibliotheque_ressources`), Réseau National (`clubs_partenaires`, `partenariats_demandes`).
+- `011` (`migrations/011_info_lmdb.sql`, `includes/modules/info_lmdb.php`) : Portail scolaire **Info-LMDB** (`info_lmdb_classes`, `info_lmdb_clubs`, `info_lmdb_annonces`, `info_lmdb_emplois`, `info_lmdb_abonnes`).
 
 ---
 
@@ -85,3 +86,12 @@ Toutes les migrations sont **non destructives** (`CREATE TABLE IF NOT EXISTS`, `
   1. Avant de quitter la zone couverte (avec connexion), chaque agent ouvre `pointage-agent.php?seance=<id>&mode=scan` : le Service Worker `/sw-pointage.js` met l'interface scanner en cache et télécharge le pack hors-ligne anonymisé (empreintes `SHA-256`, aucune donnée sensible ni jeton brut).
   2. Sur place sans Internet, l'agent ouvre l'onglet déjà chargé (ou la page en cache) et scanne les badges via **« Démarrer le scanner »** ou **« Scanner depuis une photo du badge »** : les scans sont enregistrés et chiffrés localement (`AES-GCM` dans `localStorage`, résistant au verrouillage/redémarrage) avec détection des doublons locaux.
   3. À la fin du contrôle : soit l'agent se reconnecte et la synchronisation démarre automatiquement (ou via **« Synchroniser maintenant »**), soit l'agent clique sur **« Exporter fichier (.json) »** et transfère le fichier au responsable qui l'importe dans `admin/gestion-presences.php` (**« Importer lot (.json) »**).
+
+---
+
+## 6. Module Info-LMDB (Portail Lycée & Écran du Hall)
+
+- **Portail public mobile-first (`info-lmdb.php`)** : accès libre sans compte aux alertes urgentes (expiration par défaut à 18h00), annonces filtrées par catégorie / niveau / classe / club, emplois du temps PDF/image (<= 2 Mo), partage WhatsApp, cache hors-ligne `localStorage`, et inscription volontaire par e-mail avec double opt-in et lien de désinscription individuel.
+- **Écran numérique du Hall (`info-lmdb-ecran.php`)** : affichage plein écran temps réel, horloge Dakar, reconnexion automatique, cache de secours et QR code généré localement (`js/qrcode-gen.js`).
+- **Dossier Direction imprimable (`info-lmdb-projet.php`)** : présentation structurée prête pour export PDF A4 incluant le comparatif des 2 options de diffusion e-mail (Option A admin ciblé V1 vs Option B envoi automatique + résumé quotidien V2).
+- **Administration (`admin/gestion-info-lmdb.php`)** : protégée par la permission RBAC `info_lmdb`, cloisonnement des responsables de club (sans alerte urgente), diffusion e-mail décochée par défaut avec aperçu exact du nombre d'abonnés confirmés (zéro e-mail exposé publiquement).

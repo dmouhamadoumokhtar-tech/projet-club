@@ -222,6 +222,32 @@ require_once 'includes/header.php';
     <?php endif; ?>
 </section>
 
+<!-- 5b. INFO-LMDB — RAYONNEMENT SUR TOUT LE LYCÉE -->
+<section class="container" style="margin-top: 80px;">
+    <div class="card-glass p-4 p-md-5" style="border: 1px solid rgba(100, 255, 218, 0.25); background: linear-gradient(135deg, rgba(10, 25, 47, 0.92), rgba(14, 165, 233, 0.12));">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-8">
+                <span class="text-mono text-accent small"><i class="fas fa-broadcast-tower me-1"></i> LABORATOIRE NUMÉRIQUE DU CSLMDB • PORTAIL ÉTABLISSEMENT</span>
+                <h2 class="h3 text-white mt-2 mb-2">Info-LMDB : l'information officielle de <span class="text-accent">tout le lycée</span></h2>
+                <p class="text-secondary mb-0">
+                    Conçu et opéré par le Club Scientifique pour l'ensemble du Lycée Maba Diakhou Ba : alertes urgentes, notes de service, examens, emplois du temps par classe, actualités de tous les clubs et affichage numérique dans le hall. Consultable librement par chaque élève sans compte.
+                </p>
+            </div>
+            <div class="col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">
+                <a href="info-lmdb.php" class="btn btn-accent rounded-pill px-4">
+                    <i class="fas fa-bullhorn me-2"></i>Ouvrir Info-LMDB
+                </a>
+                <a href="info-lmdb-ecran.php" class="btn btn-glass rounded-pill px-3">
+                    <i class="fas fa-tv me-2"></i>Écran du Hall
+                </a>
+                <a href="info-lmdb-projet.php" class="btn btn-outline-info rounded-pill px-3">
+                    <i class="fas fa-file-alt me-2"></i>Dossier Direction
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
 <!-- 6. APPEL À PARTICIPATION & VISION 2030 -->
 <section class="container mb-5" style="margin-top: 90px;">
     <div class="card-glass p-4 p-md-5 text-center position-relative overflow-hidden">

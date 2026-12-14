@@ -308,6 +308,13 @@ require_once '../includes/header.php';
                 </a>
             </div>
             <?php endif; ?>
+            <?php if (cslmdb_a_permission('info_lmdb')): ?>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-info-lmdb.php" class="btn btn-outline-warning d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-bullhorn"></i> Info-LMDB (Lycée &amp; Hall)
+                </a>
+            </div>
+            <?php endif; ?>
             <?php if (cslmdb_a_permission('dashboard')): ?>
             <div class="col-md-4 mb-2">
                 <a href="../impact.php" class="btn btn-outline-info d-flex align-items-center justify-content-center gap-2 w-100 py-3">

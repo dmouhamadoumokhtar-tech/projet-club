@@ -141,6 +141,9 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
                             <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('partenaires')): ?>
                                 <li><a class="dropdown-item" href="<?php echo $prefixe_chemin; ?>admin/gestion-partenaires.php"><i class="fas fa-network-wired me-2 text-info"></i>Réseau &amp; Partenaires</a></li>
                             <?php endif; ?>
+                            <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('info_lmdb')): ?>
+                                <li><a class="dropdown-item" href="<?php echo $prefixe_chemin; ?>admin/gestion-info-lmdb.php"><i class="fas fa-bullhorn me-2 text-warning"></i>Info-LMDB (Lycée)</a></li>
+                            <?php endif; ?>
                         </ul>
                     </li>
                     <li class="nav-item"><a class="nav-link text-info" href="<?php echo $prefixe_chemin; ?>index.php" title="Voir le site public"><i class="fas fa-globe"></i></a></li>
@@ -226,6 +229,11 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
                                 <li><hr class="dropdown-divider border-secondary opacity-25"></li>
                                 <li><a class="dropdown-item <?php echo getClasseActive('contact', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>contact.php"><i class="fas fa-envelope me-2 text-accent"></i>Contact</a></li>
                             </ul>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link <?php echo in_array($page_active, ['info-lmdb', 'info-lmdb-ecran', 'info-lmdb-projet'], true) ? 'active' : ''; ?>" href="<?php echo $prefixe_chemin; ?>info-lmdb.php">
+                                <i class="fas fa-bullhorn text-accent me-1"></i>Info-LMDB
+                            </a>
                         </li>
                     </ul>
 
