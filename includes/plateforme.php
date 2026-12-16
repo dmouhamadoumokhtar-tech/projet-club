@@ -17,7 +17,6 @@ require_once __DIR__ . '/modules/etape4_communaute_mentorat.php';
 require_once __DIR__ . '/modules/etape5_presences_palmares.php';
 require_once __DIR__ . '/modules/etape6_media_impact_reseau.php';
 require_once __DIR__ . '/modules/attendance_manager.php';
-require_once __DIR__ . '/modules/info_lmdb.php';
 
 if (!function_exists('cslmdb_assurer_schema_phase1')) {
 
@@ -358,7 +357,6 @@ if (!function_exists('cslmdb_assurer_schema_phase1')) {
         cslmdb_assurer_schema_etape5($mysqli);
         cslmdb_assurer_schema_etape6($mysqli);
         cslmdb_assurer_schema_attendance_manager($mysqli);
-        cslmdb_assurer_schema_info_lmdb($mysqli);
     }
 
     /**
@@ -404,36 +402,36 @@ if (!function_exists('cslmdb_assurer_schema_phase1')) {
                 'dashboard', 'membres', 'membres_lecture', 'cartes', 'alumni',
                 'organisation', 'organisation_commission', 'projets', 'defis', 'academy',
                 'challenges', 'events', 'distinctions', 'presences', 'galerie', 'infos',
-                'media', 'bibliotheque', 'partenaires', 'messages', 'moderation', 'roles', 'audit', 'info_lmdb',
+                'media', 'bibliotheque', 'partenaires', 'messages', 'moderation', 'roles', 'audit',
             ],
             'coordination' => [
                 'dashboard', 'membres', 'membres_lecture', 'cartes', 'alumni',
                 'organisation', 'organisation_commission', 'projets', 'defis', 'academy',
                 'challenges', 'events', 'distinctions', 'presences', 'galerie', 'infos',
-                'media', 'bibliotheque', 'partenaires', 'messages', 'audit', 'info_lmdb',
+                'media', 'bibliotheque', 'partenaires', 'messages', 'audit',
             ],
             'president' => [
                 'dashboard', 'membres', 'membres_lecture', 'cartes', 'alumni',
                 'organisation', 'organisation_commission', 'projets', 'defis', 'academy',
                 'challenges', 'events', 'distinctions', 'presences', 'galerie', 'infos',
-                'media', 'bibliotheque', 'partenaires', 'messages', 'audit', 'info_lmdb',
+                'media', 'bibliotheque', 'partenaires', 'messages', 'audit',
             ],
             'secretaire_general' => [
                 'dashboard', 'membres', 'membres_lecture', 'cartes', 'alumni',
                 'organisation', 'organisation_commission', 'events', 'presences',
-                'infos', 'media', 'bibliotheque', 'messages', 'galerie', 'info_lmdb',
+                'infos', 'media', 'bibliotheque', 'messages', 'galerie',
             ],
             'tresorier' => [
                 'dashboard', 'membres', 'membres_lecture', 'cartes', 'partenaires',
             ],
             'responsable_pole' => [
-                'dashboard', 'organisation_commission', 'projets', 'defis', 'membres_lecture', 'info_lmdb',
+                'dashboard', 'organisation_commission', 'projets', 'defis', 'membres_lecture',
             ],
             'responsable_commission' => [
-                'dashboard', 'organisation_commission', 'projets', 'membres_lecture', 'info_lmdb',
+                'dashboard', 'organisation_commission', 'projets', 'membres_lecture',
             ],
             'moderateur' => [
-                'dashboard', 'moderation', 'messages', 'galerie', 'membres_lecture', 'info_lmdb',
+                'dashboard', 'moderation', 'messages', 'galerie', 'membres_lecture',
             ],
             'formateur' => [
                 'dashboard', 'academy', 'challenges', 'bibliotheque', 'projets',
