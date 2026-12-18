@@ -239,6 +239,11 @@ require_once '../includes/header.php';
                     <i class="fas fa-graduation-cap"></i> Alumni &amp; Frise (<?php echo $nb_alumni_valides; ?><?php echo $nb_alumni_attente > 0 ? ' • ' . $nb_alumni_attente . ' en attente' : ''; ?>)
                 </a>
             </div>
+            <div class="col-md-4 mb-2">
+                <a href="gestion-diplomes.php" class="btn btn-outline-warning d-flex align-items-center justify-content-center gap-2 w-100 py-3">
+                    <i class="fas fa-award"></i> Distinctions des Alumni
+                </a>
+            </div>
             <?php endif; ?>
             <?php if (cslmdb_a_permission('organisation_commission')): ?>
             <div class="col-md-4 mb-2">

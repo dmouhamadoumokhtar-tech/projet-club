@@ -899,7 +899,12 @@ require_once 'includes/header.php';
                                         $stAlCls = ($stAl === 'valide') ? 'bg-success' : (($stAl === 'refuse') ? 'bg-danger' : 'bg-warning text-dark');
                                         $stAlLbl = ($stAl === 'valide') ? 'Validé' : (($stAl === 'refuse') ? 'Refusé' : 'En attente de validation');
                                         ?>
-                                        <span class="badge <?php echo $stAlCls; ?>"><?php echo $stAlLbl; ?></span>
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <a href="alumni-diplomes.php" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill">
+                                                <i class="fas fa-award me-1"></i>Mes Attestations &amp; Diplômes (PDF / ZIP)
+                                            </a>
+                                            <span class="badge <?php echo $stAlCls; ?>"><?php echo $stAlLbl; ?></span>
+                                        </div>
                                     <?php endif; ?>
                                 </div>
 

@@ -129,6 +129,9 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
                             <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('presences')): ?>
                                 <li><a class="dropdown-item" href="<?php echo $prefixe_chemin; ?>admin/gestion-presences.php"><i class="fas fa-qrcode me-2 text-info"></i>Présences QR</a></li>
                             <?php endif; ?>
+                            <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('alumni')): ?>
+                                <li><a class="dropdown-item" href="<?php echo $prefixe_chemin; ?>admin/gestion-diplomes.php"><i class="fas fa-award me-2 text-warning"></i>Distinctions Alumni</a></li>
+                            <?php endif; ?>
                             <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('distinctions')): ?>
                                 <li><a class="dropdown-item" href="<?php echo $prefixe_chemin; ?>admin/gestion-palmares.php"><i class="fas fa-medal me-2 text-warning"></i>Palmarès &amp; Distinctions</a></li>
                             <?php endif; ?>

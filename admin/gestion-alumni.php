@@ -10,6 +10,7 @@
 require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
 require_once '../includes/plateforme.php';
+require_once '../includes/modules/diplomes.php';
 
 cslmdb_assurer_schema_phase1($mysqli);
 
@@ -67,6 +68,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmtUp->execute();
                     $stmtUp->close();
 
+                    if ($statut === 'valide') {
+                        cslmdb_assurer_attestation_participation($mysqli, $aid, !empty($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : null, $_SESSION['admin_nom'] ?? 'Admin CSLMDB', false);
+                    }
                     if ($statut === 'valide' && !empty($rowAl['membre_id'])) {
                         $mid = (int) $rowAl['membre_id'];
                         $stmtM = $mysqli->prepare("UPDATE membres SET est_alumni = 1 WHERE id = ?");
