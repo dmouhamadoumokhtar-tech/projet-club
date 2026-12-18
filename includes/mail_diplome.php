@@ -119,7 +119,7 @@ if (!function_exists('cslmdb_envoyer_mail_diplomes_alumni')) {
         cslmdb_assurer_schema_diplomes($mysqli);
         $aid = (int) $alumni_id;
 
-        if (!function_exists('cslmdb_config_mail_est_configuree') || !cslmdb_config_mail_est_configuree()) {
+        if (!defined('SMTP_USER') || !defined('SMTP_PASS') || trim((string) SMTP_USER) === '' || trim((string) SMTP_PASS) === '') {
             return ['ok' => false, 'error' => 'Configuration SMTP non renseignée (SMTP_USER / SMTP_PASS).'];
         }
 
@@ -200,7 +200,7 @@ if (!function_exists('cslmdb_envoyer_lot_attestations_participation')) {
     function cslmdb_envoyer_lot_attestations_participation($mysqli, $admin_id = null, $admin_nom = null) {
         cslmdb_synchroniser_attestations_tous_alumni($mysqli);
 
-        if (!function_exists('cslmdb_config_mail_est_configuree') || !cslmdb_config_mail_est_configuree()) {
+        if (!defined('SMTP_USER') || !defined('SMTP_PASS') || trim((string) SMTP_USER) === '' || trim((string) SMTP_PASS) === '') {
             return ['sent' => 0, 'failed' => 0, 'error' => 'Configuration SMTP non renseignée (SMTP_USER / SMTP_PASS).'];
         }
 
