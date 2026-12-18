@@ -9,6 +9,7 @@ require_once 'includes/fonctions.php';
 require_once 'includes/cartes_membres.php';
 require_once 'includes/plateforme.php';
 require_once 'includes/mail_inscription.php';
+require_once 'includes/whatsapp.php';
 
 cslmdb_assurer_schema_phase1($mysqli);
 cslmdb_assurer_colonne_mail_inscription($mysqli);
@@ -198,6 +199,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
 
                     $fraisInfo = cslmdb_frais_inscription_par_profil($profile_type);
+                    try {
+                        $resWa = cslmdb_whatsapp_envoyer_inscription_enregistree(
+                            $telephone_normalise,
+                            trim($prenom . ' ' . $nom)
+                        );
+                        if (empty($resWa['ok']) && !empty($resWa['configured'])) {
+                            error_log('CSLMDB WhatsApp inscription_enregistree failed for #' . $nouveau_membre_id . ': ' . ($resWa['error'] ?? ''));
+                        }
+                    } catch (Throwable $waErr) {
+                        error_log('CSLMDB WhatsApp inscription_enregistree warning: ' . $waErr->getMessage());
+                    }
+
                     $msgSucces = "Votre candidature a été enregistrée avec succès. Nous l'examinerons dans les plus brefs délais.<br><strong>Pour devenir membre à part entière (" . e($fraisInfo['profil']) . "), vous devez régler " . e($fraisInfo['libelle']) . " auprès du trésorier du club (75 642 91 13 / 78 244 01 70).</strong>";
                     if ($mail_recap_envoye) {
                         $msgSucces .= "<br>Un e-mail récapitulatif contenant les étapes de règlement et d'accès à votre carte après connexion vient d'être envoyé à <strong>" . e($email_bdd) . "</strong>.";

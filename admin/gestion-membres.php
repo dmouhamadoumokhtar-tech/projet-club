@@ -13,6 +13,7 @@ require_once '../includes/cartes_membres.php';
 require_once '../includes/plateforme.php';
 require_once '../includes/config_mail.php';
 require_once '../includes/mail_inscription.php';
+require_once '../includes/whatsapp.php';
 
 cslmdb_assurer_schema_phase1($mysqli);
 cslmdb_assurer_colonne_mail_inscription($mysqli);
@@ -182,6 +183,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'], $_POST['id'
                         ]);
                     } catch (Throwable $mailErr) {
                         error_log('CSLMDB SMTP notification warning: ' . $mailErr->getMessage());
+                    }
+                }
+
+                if ($membre_info && !empty($membre_info['telephone'])) {
+                    try {
+                        $connexion_url_wa = rtrim(cslmdb_base_url(), '/') . '/connexion.php';
+                        $resWaVal = cslmdb_whatsapp_envoyer_inscription_validee(
+                            $membre_info['telephone'],
+                            trim(($membre_info['prenom'] ?? '') . ' ' . ($membre_info['nom'] ?? '')),
+                            $connexion_url_wa
+                        );
+                        if (empty($resWaVal['ok']) && !empty($resWaVal['configured'])) {
+                            error_log('CSLMDB WhatsApp inscription_validee failed for #' . $id . ': ' . ($resWaVal['error'] ?? ''));
+                        }
+                    } catch (Throwable $waErr) {
+                        error_log('CSLMDB WhatsApp inscription_validee warning: ' . $waErr->getMessage());
                     }
                 }
 

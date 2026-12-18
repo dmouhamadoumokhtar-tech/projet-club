@@ -18,6 +18,7 @@ Ce document décrit l'architecture complète de la plateforme **CSLMDB** (Club S
 |---|---|---|
 | `VAPID_PUBLIC_KEY` & `VAPID_PRIVATE_KEY` | Notifications Web Push navigateur en temps réel (`includes/modules/notifications.php`) | **À configurer** (actuellement les notifications internes base de données dans l'icône cloche fonctionnent sans clé externe) |
 | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `SMTP_PORT` (`includes/config_mail.php`) | Envoi d'e-mails transactionnels (alertes admin, confirmations) | Configurer les identifiants SMTP si activation souhaitée |
+| `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN` (`includes/whatsapp.php`) | Envoi automatique WhatsApp Cloud API v19.0 (`inscription_enregistree`, `inscription_validee`) | **À configurer** dans Vercel (Environment Variables) et `.env.local` (voir `.env.local.example`) |
 
 ---
 
