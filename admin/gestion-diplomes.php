@@ -83,6 +83,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['type_message'] = "error";
         }
         rediriger(cslmdb_admin_diplomes_url($aid, $ret_q, $ret_promo));
+    } elseif ($action === 'envoyer_lot_participation') {
+        $resLot = cslmdb_envoyer_lot_attestations_participation($mysqli, $admin_id, $admin_nom);
+        if ((int) ($resLot['sent'] ?? 0) > 0) {
+            $_SESSION['message'] = "<strong>" . (int) $resLot['sent'] . "</strong> e-mail(s) d'Attestation de participation envoyé(s) avec succès"
+                . ((int) ($resLot['failed'] ?? 0) > 0 ? " (" . (int) $resLot['failed'] . " échec(s))." : ".");
+            $_SESSION['type_message'] = "success";
+        } else {
+            $_SESSION['message'] = !empty($resLot['error']) ? e($resLot['error']) : "Aucun e-mail envoyé.";
+            $_SESSION['type_message'] = "error";
+        }
+        rediriger(cslmdb_admin_diplomes_url(0, $ret_q, $ret_promo));
     }
 }
 
@@ -116,11 +127,14 @@ if ($filtre_promo !== '') {
 $whereClause = !empty($sqlWhere) ? ('WHERE ' . implode(' AND ', $sqlWhere)) : '';
 $sqlList = "
     SELECT a.*,
+           m.email AS membre_email,
+           MAX(CASE WHEN d.type_diplome = 'participation' THEN d.jeton_acces ELSE NULL END) AS participation_jeton,
            COUNT(d.id) AS nb_distinctions,
            SUM(CASE WHEN d.genere = 1 THEN 1 ELSE 0 END) AS nb_generes,
            MAX(d.mail_envoye_at) AS dernier_mail_at,
            GROUP_CONCAT(d.type_diplome ORDER BY FIELD(d.type_diplome,'participation','merite','honneur','haute_distinction','membre_honneur')) AS types_liste
     FROM alumni_profiles a
+    LEFT JOIN membres m ON m.id = a.membre_id
     LEFT JOIN alumni_distinctions d ON d.alumni_id = a.id
     {$whereClause}
     GROUP BY a.id
@@ -423,9 +437,28 @@ require_once '../includes/header.php';
 </div>
 
 <!-- Liste de tous les Alumni -->
+<?php
+$nbParticipationAEnvoyer = 0;
+foreach ($alumniList as $alCnt) {
+    $emChk = trim((string) ($alCnt['email'] ?? ''));
+    if ($emChk === '') $emChk = trim((string) ($alCnt['membre_email'] ?? ''));
+    if (($alCnt['statut'] ?? '') === 'valide' && empty($alCnt['dernier_mail_at']) && $emChk !== '' && filter_var($emChk, FILTER_VALIDATE_EMAIL)) {
+        $nbParticipationAEnvoyer++;
+    }
+}
+?>
 <div class="card bg-dark border-secondary">
-    <div class="card-header border-secondary d-flex justify-content-between align-items-center">
+    <div class="card-header border-secondary d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span class="fw-bold text-white">Liste des Alumni (<?php echo count($alumniList); ?>)</span>
+        <form method="post" class="m-0" onsubmit="return confirm('Envoyer l\'Attestation de participation par e-mail à tous les Alumni validés non encore notifiés (<?php echo $nbParticipationAEnvoyer; ?>) ?');">
+            <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
+            <input type="hidden" name="action" value="envoyer_lot_participation">
+            <input type="hidden" name="ret_q" value="<?php echo e($filtre_q); ?>">
+            <input type="hidden" name="ret_promo" value="<?php echo e($filtre_promo); ?>">
+            <button type="submit" class="btn btn-sm btn-success fw-semibold" <?php echo $nbParticipationAEnvoyer === 0 ? 'disabled' : ''; ?>>
+                <i class="fas fa-paper-plane me-1"></i>Envoyer l'Attestation de participation à tous (<?php echo $nbParticipationAEnvoyer; ?> en attente)
+            </button>
+        </form>
     </div>
     <div class="table-responsive">
         <table class="table table-dark table-hover align-middle mb-0">
@@ -491,9 +524,16 @@ require_once '../includes/header.php';
                                 <?php endif; ?>
                             </td>
                             <td class="text-end">
-                                <a href="<?php echo e(cslmdb_admin_diplomes_url($aid, $filtre_q, $filtre_promo)); ?>#panneau-attribution" class="btn btn-sm btn-outline-warning">
-                                    <i class="fas fa-award me-1"></i>Attribuer des distinctions
-                                </a>
+                                <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                                    <?php if (!empty($al['participation_jeton'])): ?>
+                                        <a href="../diplome.php?token=<?php echo urlencode((string) $al['participation_jeton']); ?>" target="_blank" class="btn btn-sm btn-outline-info" title="Voir l'Attestation de participation">
+                                            <i class="fas fa-eye me-1"></i>Voir Attestation
+                                        </a>
+                                    <?php endif; ?>
+                                    <a href="<?php echo e(cslmdb_admin_diplomes_url($aid, $filtre_q, $filtre_promo)); ?>#panneau-attribution" class="btn btn-sm btn-outline-warning">
+                                        <i class="fas fa-award me-1"></i>Attribuer des distinctions
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>

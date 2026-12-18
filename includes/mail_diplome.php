@@ -191,3 +191,104 @@ if (!function_exists('cslmdb_envoyer_mail_diplomes_alumni')) {
         }
     }
 }
+
+if (!function_exists('cslmdb_envoyer_lot_attestations_participation')) {
+    /**
+     * Envoie automatiquement l'Attestation de participation par e-mail à tous les Alumni validés
+     * qui ne l'ont pas encore reçue (les autres distinctions restent sous distribution admin).
+     */
+    function cslmdb_envoyer_lot_attestations_participation($mysqli, $admin_id = null, $admin_nom = null) {
+        cslmdb_synchroniser_attestations_tous_alumni($mysqli);
+
+        if (!function_exists('cslmdb_config_mail_est_configuree') || !cslmdb_config_mail_est_configuree()) {
+            return ['sent' => 0, 'failed' => 0, 'error' => 'Configuration SMTP non renseignée (SMTP_USER / SMTP_PASS).'];
+        }
+
+        $sql = "
+            SELECT a.*, m.email AS membre_email,
+                   d.id AS dist_id, d.type_diplome, d.reference_numero, d.jeton_acces, d.genere, d.mail_envoye_at
+            FROM alumni_profiles a
+            INNER JOIN alumni_distinctions d
+              ON d.alumni_id = a.id AND d.type_diplome = 'participation'
+            LEFT JOIN membres m ON m.id = a.membre_id
+            WHERE a.statut = 'valide'
+              AND d.genere = 1
+              AND d.mail_envoye_at IS NULL
+        ";
+        $res = $mysqli->query($sql);
+        $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+
+        $items = [];
+        $metaByAid = [];
+        foreach ($rows as $row) {
+            $aid = (int) $row['id'];
+            $email = trim((string) ($row['email'] ?? ''));
+            if ($email === '') {
+                $email = trim((string) ($row['membre_email'] ?? ''));
+            }
+            if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                continue;
+            }
+            if (empty($row['edit_token'])) {
+                $newTok = bin2hex(random_bytes(24));
+                $stTk = $mysqli->prepare("UPDATE alumni_profiles SET edit_token = ? WHERE id = ?");
+                if ($stTk) {
+                    $stTk->bind_param("si", $newTok, $aid);
+                    $stTk->execute();
+                    $stTk->close();
+                    $row['edit_token'] = $newTok;
+                }
+            }
+            // Envoyer uniquement les documents déjà générés de cet Alumni (incluant obligatoirement participation)
+            $docs = cslmdb_lister_distinctions_alumni($mysqli, $aid, true);
+            if (empty($docs)) {
+                continue;
+            }
+            $contenu = cslmdb_construire_mail_diplomes_alumni($row, $docs);
+            $items[] = [
+                'id'      => $aid,
+                'to'      => $email,
+                'subject' => $contenu['subject'],
+                'message' => $contenu['html'],
+            ];
+            $metaByAid[$aid] = ['email' => $email, 'count' => count($docs)];
+        }
+
+        if (empty($items)) {
+            return ['sent' => 0, 'failed' => 0, 'error' => 'Aucun Alumni validé en attente d\'e-mail avec une adresse valide.'];
+        }
+
+        try {
+            $mailer = new SMTPMailer(SMTP_USER, SMTP_PASS);
+            $batchRes = $mailer->sendPersonalizedBatch($items, [
+                'From'     => SMTP_FROM . ' <' . SMTP_USER . '>',
+                'Reply-To' => CLUB_CONTACT_EMAIL,
+            ]);
+
+            if (!empty($batchRes['sent_ids'])) {
+                $stUp = $mysqli->prepare("UPDATE alumni_distinctions SET mail_envoye_at = NOW() WHERE alumni_id = ? AND genere = 1");
+                foreach ($batchRes['sent_ids'] as $sid) {
+                    $aid = (int) $sid;
+                    if ($aid > 0 && $stUp) {
+                        $stUp->bind_param("i", $aid);
+                        $stUp->execute();
+                        $info = $metaByAid[$aid] ?? ['email' => '', 'count' => 1];
+                        cslmdb_journaliser_distinction($mysqli, $aid, 'participation', 'mail_envoye', $admin_id, $admin_nom, 'Envoi groupé attestation à ' . $info['email']);
+                    }
+                }
+                if ($stUp) {
+                    $stUp->close();
+                }
+            }
+
+            return [
+                'sent'   => (int) ($batchRes['sent'] ?? 0),
+                'failed' => (int) ($batchRes['failed'] ?? 0),
+                'error'  => (string) ($batchRes['error'] ?? ''),
+            ];
+        } catch (Throwable $e) {
+            error_log('CSLMDB batch mail attestations error: ' . $e->getMessage());
+            return ['sent' => 0, 'failed' => count($items), 'error' => $e->getMessage()];
+        }
+    }
+}

@@ -273,7 +273,7 @@ if (!function_exists('cslmdb_assurer_attestation_participation')) {
      * Garantit que l'alumni dispose de l'Attestation de participation obligatoire.
      * N'attribue JAMAIS aucune autre distinction automatiquement.
      */
-    function cslmdb_assurer_attestation_participation($mysqli, $alumni_id, $admin_id = null, $admin_nom = null, $marquer_generee = false) {
+    function cslmdb_assurer_attestation_participation($mysqli, $alumni_id, $admin_id = null, $admin_nom = null, $marquer_generee = true) {
         cslmdb_assurer_schema_diplomes($mysqli);
         $aid = (int) $alumni_id;
         if ($aid <= 0) {
@@ -287,6 +287,16 @@ if (!function_exists('cslmdb_assurer_attestation_participation')) {
             $existing = $stmtChk->get_result()->fetch_assoc();
             $stmtChk->close();
             if ($existing) {
+                if ($marquer_generee && (int) ($existing['genere'] ?? 0) === 0) {
+                    $eid = (int) $existing['id'];
+                    $stmtGen = $mysqli->prepare("UPDATE alumni_distinctions SET genere = 1, date_generation = COALESCE(date_generation, NOW()) WHERE id = ?");
+                    if ($stmtGen) {
+                        $stmtGen->bind_param("i", $eid);
+                        $stmtGen->execute();
+                        $stmtGen->close();
+                        $existing['genere'] = 1;
+                    }
+                }
                 return $existing;
             }
         }
@@ -349,11 +359,11 @@ if (!function_exists('cslmdb_synchroniser_attestations_tous_alumni')) {
                 FROM alumni_profiles a
                 LEFT JOIN alumni_distinctions d
                   ON d.alumni_id = a.id AND d.type_diplome = 'participation'
-                WHERE a.statut = 'valide' AND d.id IS NULL
+                WHERE a.statut = 'valide' AND (d.id IS NULL OR d.genere = 0)
             ";
             if ($res = $mysqli->query($sql)) {
                 while ($r = $res->fetch_assoc()) {
-                    cslmdb_assurer_attestation_participation($mysqli, (int) $r['id'], null, 'Système CSLMDB', false);
+                    cslmdb_assurer_attestation_participation($mysqli, (int) $r['id'], null, 'Système CSLMDB', true);
                 }
             }
         } catch (Throwable $e) {

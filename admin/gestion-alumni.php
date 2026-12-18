@@ -11,6 +11,7 @@ require_once '../includes/db.php';
 require_once '../includes/fonctions.php';
 require_once '../includes/plateforme.php';
 require_once '../includes/modules/diplomes.php';
+require_once '../includes/mail_diplome.php';
 
 cslmdb_assurer_schema_phase1($mysqli);
 
@@ -69,7 +70,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmtUp->close();
 
                     if ($statut === 'valide') {
-                        cslmdb_assurer_attestation_participation($mysqli, $aid, !empty($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : null, $_SESSION['admin_nom'] ?? 'Admin CSLMDB', false);
+                        cslmdb_assurer_attestation_participation($mysqli, $aid, !empty($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : null, $_SESSION['admin_nom'] ?? 'Admin CSLMDB', true);
+                        try {
+                            $resAutoMail = cslmdb_envoyer_mail_diplomes_alumni($mysqli, $aid, !empty($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : null, $_SESSION['admin_nom'] ?? 'Admin CSLMDB');
+                        } catch (Throwable $mailEx) {
+                            error_log('CSLMDB auto mail participation alumni error: ' . $mailEx->getMessage());
+                        }
                     }
                     if ($statut === 'valide' && !empty($rowAl['membre_id'])) {
                         $mid = (int) $rowAl['membre_id'];
