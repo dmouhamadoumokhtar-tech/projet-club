@@ -127,7 +127,7 @@ if ($filtre_promo !== '') {
 $whereClause = !empty($sqlWhere) ? ('WHERE ' . implode(' AND ', $sqlWhere)) : '';
 $sqlList = "
     SELECT a.*,
-           m.email AS membre_email,
+           MAX(m.email) AS membre_email,
            MAX(CASE WHEN d.type_diplome = 'participation' THEN d.jeton_acces ELSE NULL END) AS participation_jeton,
            COUNT(d.id) AS nb_distinctions,
            SUM(CASE WHEN d.genere = 1 THEN 1 ELSE 0 END) AS nb_generes,
