@@ -21,6 +21,11 @@ if (substr($chemin, -1) === '/') {
     $chemin .= 'index.php';
 }
 
+// Sitemap XML dynamique : /sitemap.xml -> /sitemap.php
+if ($chemin === '/sitemap.xml') {
+    $chemin = '/sitemap.php';
+}
+
 // Route publique propre de vérification QR code : /verification-membre/<IDENTIFIANT-SECURISE>
 if (preg_match('#^/verification-membre/([a-f0-9]{16,64})/?$#i', $chemin, $matches)) {
     $_GET['token'] = $matches[1];

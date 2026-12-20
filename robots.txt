@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /includes/
+Disallow: /api/
+Disallow: /diplome.php
+Disallow: /alumni-diplomes.php
+Disallow: /mon-espace.php
+Disallow: /passeport-scientifique.php
+Disallow: /verification-membre.php
+Disallow: /pointage-agent.php
+
+Sitemap: https://cslmdb.vercel.app/sitemap.xml

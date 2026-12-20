@@ -40,12 +40,86 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
     }
 }
 ?>
+<?php
+$seo_descriptions = [
+    'index'            => "Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB) à Nioro du Rip, Sénégal — Écosystème d'innovation scientifique et technologique, projets, Academy, challenges et réseau Alumni.",
+    'a-propos'         => "Découvrez l'histoire, la mission, les valeurs et la Vision 2030 du Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB) à Nioro du Rip.",
+    'projets'          => "Innovation Lab du CSLMDB : projets scientifiques, prototypes technologiques, recherche et équipes d'élèves innovateurs à Nioro du Rip.",
+    'academy'          => "CSLMDB Academy : formations et ateliers en programmation, intelligence artificielle, robotique, sciences expérimentales et SIG.",
+    'challenges'       => "Challenges scientifiques, quiz, olympiades internes et compétitions du Club Scientifique du Lycée Maba Diakhou Ba.",
+    'agenda'           => "Agenda des réunions, journées scientifiques, formations et événements du CSLMDB.",
+    'alumni'           => "Réseau des Alumni du CSLMDB : anciens membres, parcours académiques, témoignages et frise historique du club.",
+    'organisation'     => "Organisation du CSLMDB : bureau exécutif, professeurs encadreurs et commissions scientifiques.",
+    'palmares'         => "Palmarès, distinctions et réussites du Club Scientifique du Lycée Maba Diakhou Ba.",
+    'media'            => "CSLMDB Media : actualités scientifiques, vulgarisation, reportages et contenus pédagogiques en français et wolof.",
+    'bibliotheque'     => "Bibliothèque scientifique du CSLMDB : cours, tutoriels, fiches pratiques et supports de formation.",
+    'partenaires'      => "Réseau national des clubs partenaires et partenariats du CSLMDB au Sénégal.",
+    'informations'     => "Actualités, annonces et vie du Club Scientifique du Lycée Maba Diakhou Ba.",
+    'galerie'          => "Galerie photos et vidéos des activités scientifiques du CSLMDB.",
+    'forum'            => "Forum d'entraide scientifique et technologique de la communauté CSLMDB.",
+    'devenir-membre'   => "Rejoignez le Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB) et obtenez votre carte de membre numérique.",
+    'contact'          => "Contactez le Club Scientifique du Lycée Maba Diakhou Ba à Nioro du Rip, Sénégal.",
+];
+$seo_titre_complet = 'Club Scientifique CSLMDB' . (isset($titre_page) && $titre_page !== '' ? ' - ' . $titre_page : ' — Science & Innovation Ecosystem');
+$seo_desc = isset($meta_description) && trim((string) $meta_description) !== ''
+    ? trim((string) $meta_description)
+    : ($seo_descriptions[$page_active] ?? $seo_descriptions['index']);
+$seo_pages_privees = ['mon-espace', 'passeport-scientifique', 'pointage-agent', 'diplome', 'alumni-diplomes', 'connexion', 'mot-de-passe-oublie', 'reinitialisation-mot-de-passe', 'verification-membre', 'annuaire', 'equipes', 'mentorat'];
+$seo_noindex = $dansAdmin || in_array($page_active, $seo_pages_privees, true);
+$seo_base = 'https://cslmdb.vercel.app';
+$seo_req_path = strtok((string) ($_SERVER['REQUEST_URI'] ?? '/'), '?') ?: '/';
+if ($seo_req_path === '/index.php') {
+    $seo_req_path = '/';
+}
+$seo_canonical = $seo_base . $seo_req_path;
+$seo_google_verif = trim((string) (getenv('GOOGLE_SITE_VERIFICATION') ?: ''));
+?>
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Club Scientifique<?php echo isset($titre_page) ? ' - ' . e($titre_page) : ''; ?></title>
+    <title><?php echo e($seo_titre_complet); ?></title>
+    <meta name="description" content="<?php echo e($seo_desc); ?>">
+    <meta name="robots" content="<?php echo $seo_noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'; ?>">
+    <?php if (!$seo_noindex): ?>
+    <link rel="canonical" href="<?php echo e($seo_canonical); ?>">
+    <meta property="og:site_name" content="Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB)">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="fr_SN">
+    <meta property="og:title" content="<?php echo e($seo_titre_complet); ?>">
+    <meta property="og:description" content="<?php echo e($seo_desc); ?>">
+    <meta property="og:url" content="<?php echo e($seo_canonical); ?>">
+    <meta property="og:image" content="https://cslmdb.vercel.app/assets/logo-cslmdb.png">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="<?php echo e($seo_titre_complet); ?>">
+    <meta name="twitter:description" content="<?php echo e($seo_desc); ?>">
+    <meta name="twitter:image" content="https://cslmdb.vercel.app/assets/logo-cslmdb.png">
+    <?php endif; ?>
+    <?php if ($seo_google_verif !== ''): ?>
+    <meta name="google-site-verification" content="<?php echo e($seo_google_verif); ?>">
+    <?php endif; ?>
+    <?php if ($page_active === 'index' && !$dansAdmin): ?>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "EducationalOrganization",
+      "name": "Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB)",
+      "alternateName": "CSLMDB",
+      "url": "https://cslmdb.vercel.app/",
+      "logo": "https://cslmdb.vercel.app/assets/logo-cslmdb.png",
+      "description": "Écosystème d'innovation scientifique et technologique des jeunes du Lycée Maba Diakhou Ba à Nioro du Rip, Sénégal.",
+      "address": {
+        "@type": "PostalAddress",
+        "addressLocality": "Nioro du Rip",
+        "addressRegion": "Kaolack",
+        "addressCountry": "SN"
+      },
+      "email": "clubscientifiquelyceemabadiakh@gmail.com",
+      "telephone": "+221775889711"
+    }
+    </script>
+    <?php endif; ?>
     <link rel="icon" type="image/png" href="/assets/logo-cslmdb.png?v=20261213">
     <link rel="shortcut icon" type="image/png" href="/assets/logo-cslmdb.png?v=20261213">
     <link rel="apple-touch-icon" href="/assets/logo-cslmdb.png?v=20261213">
