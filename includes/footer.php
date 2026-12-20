@@ -57,11 +57,16 @@ $footer_prefixe = (strpos((string) ($_SERVER['PHP_SELF'] ?? ''), 'admin/') !== f
         </div>
     </footer>
 
-    <!-- WhatsApp Floating Button -->
-    <a href="https://chat.whatsapp.com/BSFSXUpOibU4TiYzw2WKTN" class="whatsapp-btn" target="_blank" rel="noopener noreferrer" title="Rejoindre le groupe WhatsApp">
-        <div class="whatsapp-pulse"></div>
-        <i class="fab fa-whatsapp"></i>
-    </a>
+    <!-- Boutons flottants Réseaux (Facebook & WhatsApp) -->
+    <div class="social-floating-dock no-print" aria-label="Réseaux sociaux CSLMDB">
+        <a href="https://www.facebook.com/profile.php?id=61564559681243" class="facebook-btn" target="_blank" rel="noopener noreferrer" title="Suivre le CSLMDB sur Facebook" aria-label="Page Facebook CSLMDB">
+            <i class="fab fa-facebook-f"></i>
+        </a>
+        <a href="https://chat.whatsapp.com/BSFSXUpOibU4TiYzw2WKTN" class="whatsapp-btn" target="_blank" rel="noopener noreferrer" title="Rejoindre le groupe WhatsApp" aria-label="Groupe WhatsApp CSLMDB">
+            <div class="whatsapp-pulse"></div>
+            <i class="fab fa-whatsapp"></i>
+        </a>
+    </div>
 
     <!-- Bootstrap Bundle with Popper -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
