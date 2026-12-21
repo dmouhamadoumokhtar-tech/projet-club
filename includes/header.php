@@ -116,7 +116,10 @@ $seo_google_verif = trim((string) (getenv('GOOGLE_SITE_VERIFICATION') ?: ''));
         "addressCountry": "SN"
       },
       "email": "clubscientifiquelyceemabadiakh@gmail.com",
-      "telephone": "+221775889711"
+      "telephone": "+221775889711",
+      "sameAs": [
+        "https://www.facebook.com/profile.php?id=61564559681243"
+      ]
     }
     </script>
     <?php endif; ?>
