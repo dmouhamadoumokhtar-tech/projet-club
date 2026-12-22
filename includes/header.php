@@ -22,7 +22,7 @@ if (!function_exists('getClasseActive')) {
 $isAdmin = estAdmin();
 $dansAdmin = (strpos((string) ($_SERVER['PHP_SELF'] ?? ''), 'admin/') !== false);
 $prefixe_chemin = $dansAdmin ? '../' : '';
-$css_version = '20261220a';
+$css_version = '20261222b';
 $nb_notifs_header = 0;
 $nb_agent_reunions_header = 0;
 if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($mysqli)) {

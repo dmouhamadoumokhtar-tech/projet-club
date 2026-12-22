@@ -210,11 +210,140 @@ a:hover {
 
 .hero-content {
     position: relative;
-    z-index: 2;
-    /* Au-dessus du canvas */
+    z-index: 3;
+    /* Au-dessus du canvas et des rubans photo animés */
     text-align: center;
     max-width: 900px;
     padding: 0 20px;
+}
+
+/* Fond animé des portraits du Bureau & des Alumni */
+.hero-mosaic-backdrop {
+    position: absolute;
+    inset: -24px -60px;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 26px 0;
+    gap: 24px;
+    transform: rotate(-3.5deg);
+    pointer-events: none;
+    overflow: hidden;
+    opacity: 0.44;
+}
+
+.hero-mosaic-track {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    width: max-content;
+    will-change: transform;
+}
+
+.hero-mosaic-left {
+    animation: heroMarqueeLeft 52s linear infinite;
+}
+
+.hero-mosaic-right {
+    animation: heroMarqueeRight 58s linear infinite;
+}
+
+@keyframes heroMarqueeLeft {
+    0% { transform: translate3d(0, 0, 0); }
+    100% { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes heroMarqueeRight {
+    0% { transform: translate3d(-50%, 0, 0); }
+    100% { transform: translate3d(0, 0, 0); }
+}
+
+.hero-mosaic-card {
+    position: relative;
+    width: 148px;
+    height: 188px;
+    border-radius: 16px;
+    overflow: hidden;
+    flex-shrink: 0;
+    border: 1px solid rgba(100, 255, 218, 0.28);
+    background: rgba(10, 25, 47, 0.78);
+    box-shadow: 0 12px 32px rgba(2, 12, 27, 0.65), 0 0 18px rgba(100, 255, 218, 0.08);
+}
+
+.hero-mosaic-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+    filter: saturate(1.08) contrast(1.04);
+}
+
+.hero-mosaic-caption {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 22px 9px 8px 9px;
+    background: linear-gradient(to top, rgba(2, 12, 27, 0.94) 0%, rgba(2, 12, 27, 0.55) 60%, transparent 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+}
+
+.hero-mosaic-badge {
+    display: inline-block;
+    align-self: flex-start;
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #020c1b;
+    background: #64ffda;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-weight: 700;
+}
+
+.hero-mosaic-badge-alt {
+    background: #57cbff;
+}
+
+.hero-mosaic-name {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hero-mosaic-vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(2, 12, 27, 0.78) 0%, rgba(2, 12, 27, 0.52) 52%, rgba(2, 12, 27, 0.88) 100%);
+}
+
+@media (max-width: 767.98px) {
+    .hero-mosaic-backdrop {
+        opacity: 0.32;
+        padding: 18px 0;
+    }
+    .hero-mosaic-card {
+        width: 112px;
+        height: 144px;
+        border-radius: 12px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hero-mosaic-left,
+    .hero-mosaic-right {
+        animation: none;
+    }
 }
 
 .hero-super-title {

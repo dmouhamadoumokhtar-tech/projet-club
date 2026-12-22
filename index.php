@@ -35,17 +35,111 @@ try {
     $stmtI->execute();
     $actualites = $stmtI->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmtI->close();
+
+    // Photos réelles du Bureau Exécutif & des Alumni validés pour le fond animé du Hero
+    $hero_photos_bureau = [];
+    $hero_photos_alumni = [];
+
+    $resB = $mysqli->query("
+        SELECT b.prenom, b.nom, b.fonction, b.photo, m.photo AS membre_photo
+        FROM bureaux_mandats b
+        LEFT JOIN membres m ON m.id = b.membre_id
+        ORDER BY b.est_actuel DESC, b.ordre_affichage ASC, b.id ASC
+        LIMIT 24
+    ");
+    if ($resB) {
+        while ($rb = $resB->fetch_assoc()) {
+            $urlB = cslmdb_resoudre_photo_profil('bureau', $rb['photo'] ?? null, $rb['membre_photo'] ?? null);
+            if ($urlB !== '' && stripos($urlB, 'default-avatar') === false) {
+                $hero_photos_bureau[] = [
+                    'url'   => $urlB,
+                    'nom'   => trim(($rb['prenom'] ?? '') . ' ' . ($rb['nom'] ?? '')),
+                    'label' => trim((string) ($rb['fonction'] ?? 'Bureau')),
+                    'type'  => 'Bureau',
+                ];
+            }
+        }
+    }
+
+    $resA = $mysqli->query("
+        SELECT a.prenom, a.nom, a.promotion, a.ancienne_fonction, a.photo, m.photo AS membre_photo
+        FROM alumni_profiles a
+        LEFT JOIN membres m ON m.id = a.membre_id
+        WHERE a.statut = 'valide' AND COALESCE(a.afficher_photo, 1) = 1
+        ORDER BY a.mis_en_avant DESC, a.promotion DESC, a.id DESC
+        LIMIT 24
+    ");
+    if ($resA) {
+        while ($ra = $resA->fetch_assoc()) {
+            $urlA = cslmdb_resoudre_photo_profil('alumni', $ra['photo'] ?? null, $ra['membre_photo'] ?? null);
+            if ($urlA !== '' && stripos($urlA, 'default-avatar') === false) {
+                $promoTxt = !empty($ra['promotion']) ? ('Promo ' . $ra['promotion']) : (!empty($ra['ancienne_fonction']) ? $ra['ancienne_fonction'] : 'Alumni');
+                $hero_photos_alumni[] = [
+                    'url'   => $urlA,
+                    'nom'   => trim(($ra['prenom'] ?? '') . ' ' . ($ra['nom'] ?? '')),
+                    'label' => $promoTxt,
+                    'type'  => 'Alumni',
+                ];
+            }
+        }
+    }
 } catch (Throwable $e) {
     error_log('CSLMDB index ecosystem load error: ' . $e->getMessage());
+}
+
+// Préparer deux rubans continus sans doublons visuels vides
+$hero_row_1 = $hero_photos_bureau;
+$hero_row_2 = $hero_photos_alumni;
+if (empty($hero_row_1) && !empty($hero_row_2)) {
+    $hero_row_1 = $hero_row_2;
+}
+if (empty($hero_row_2) && !empty($hero_row_1)) {
+    $hero_row_2 = array_reverse($hero_row_1);
+}
+$hero_a_photos = (!empty($hero_row_1) || !empty($hero_row_2));
+if ($hero_a_photos) {
+    while (count($hero_row_1) < 8) {
+        $hero_row_1 = array_merge($hero_row_1, $hero_row_1);
+    }
+    while (count($hero_row_2) < 8) {
+        $hero_row_2 = array_merge($hero_row_2, $hero_row_2);
+    }
 }
 
 $titre_page = "CSLMDB — Science & Innovation Ecosystem";
 require_once 'includes/header.php';
 ?>
 
-<!-- 1. HERO SECTION AVEC CANVAS 3D -->
+<!-- 1. HERO SECTION AVEC CANVAS 3D + GALERIE ANIMÉE BUREAU & ALUMNI -->
 <section id="hero-canvas-container">
     <canvas id="bg-canvas"></canvas>
+    <?php if ($hero_a_photos): ?>
+    <div class="hero-mosaic-backdrop" aria-hidden="true">
+        <div class="hero-mosaic-track hero-mosaic-left">
+            <?php foreach (array_merge($hero_row_1, $hero_row_1) as $item): ?>
+                <div class="hero-mosaic-card">
+                    <img src="<?php echo e($item['url']); ?>" alt="" loading="lazy" onerror="this.closest('.hero-mosaic-card').style.display='none'">
+                    <div class="hero-mosaic-caption">
+                        <span class="hero-mosaic-badge"><?php echo e($item['type']); ?></span>
+                        <span class="hero-mosaic-name"><?php echo e($item['nom']); ?></span>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+        <div class="hero-mosaic-track hero-mosaic-right">
+            <?php foreach (array_merge($hero_row_2, $hero_row_2) as $item): ?>
+                <div class="hero-mosaic-card">
+                    <img src="<?php echo e($item['url']); ?>" alt="" loading="lazy" onerror="this.closest('.hero-mosaic-card').style.display='none'">
+                    <div class="hero-mosaic-caption">
+                        <span class="hero-mosaic-badge hero-mosaic-badge-alt"><?php echo e($item['label']); ?></span>
+                        <span class="hero-mosaic-name"><?php echo e($item['nom']); ?></span>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+    <div class="hero-mosaic-vignette" aria-hidden="true"></div>
+    <?php endif; ?>
     <div class="hero-content">
         <div class="ecosystem-pill mb-3">
             <i class="fas fa-atom fa-spin"></i>
