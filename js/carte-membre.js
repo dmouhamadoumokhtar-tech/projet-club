@@ -537,7 +537,7 @@
     /**
      * Télécharge la carte en image PNG Haute Définition (Recto + Verso).
      */
-    async function downloadPNG(cardData) {
+    async function renderPngBlob(cardData) {
         const [recto, verso] = await Promise.all([
             renderSideCanvas(cardData, 'recto'),
             renderSideCanvas(cardData, 'verso')
@@ -563,13 +563,22 @@
         ctx.fillText('VERSO & VÉRIFICATION QR CODE', pad, pad + headerH + CARD_H + 38);
         ctx.drawImage(verso, pad, pad + headerH + CARD_H + gap);
 
+        return await new Promise((resolve) => {
+            sheet.toBlob((blob) => resolve(blob), 'image/png');
+        });
+    }
+
+    async function downloadPNG(cardData) {
+        const blob = await renderPngBlob(cardData);
+        const url = URL.createObjectURL(blob);
         const safeNum = (cardData.numeroMembre || 'membre').replace(/[^a-zA-Z0-9_-]/g, '');
         const link = document.createElement('a');
         link.download = 'carte-cslmdb-' + safeNum + '.png';
-        link.href = sheet.toDataURL('image/png');
+        link.href = url;
         document.body.appendChild(link);
         link.click();
         link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
     }
 
     /**
@@ -741,7 +750,7 @@
     /**
      * Télécharge la carte officielle en PDF haute qualité (Recto + Verso).
      */
-    async function downloadPDF(cardData) {
+    async function renderPdfBlob(cardData) {
         const [recto, verso] = await Promise.all([
             renderSideCanvas(cardData, 'recto'),
             renderSideCanvas(cardData, 'verso')
@@ -752,7 +761,11 @@
 
         const title = 'Carte officielle ' + (cardData.numeroMembre || '') + ' - ' + (cardData.prenom || '') + ' ' + (cardData.nom || '');
         const pdfBytes = buildPrintPdfBytes(rectoJpg, versoJpg, CARD_W, CARD_H, title);
-        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        return new Blob([pdfBytes], { type: 'application/pdf' });
+    }
+
+    async function downloadPDF(cardData) {
+        const blob = await renderPdfBlob(cardData);
         const url = URL.createObjectURL(blob);
 
         const safeNum = (cardData.numeroMembre || 'membre').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -1106,6 +1119,8 @@
     global.CSLMDBCard = {
         mount: mount,
         renderSideCanvas: renderSideCanvas,
+        renderPngBlob: renderPngBlob,
+        renderPdfBlob: renderPdfBlob,
         downloadPNG: downloadPNG,
         downloadPDF: downloadPDF,
         printCard: printCard,

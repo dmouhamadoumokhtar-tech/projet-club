@@ -311,6 +311,41 @@ require_once '../includes/header.php';
     </div>
 </div>
 
+<!-- Barre de téléchargement groupé (Cartes avec photos en ZIP) -->
+<?php if (!empty($cartes_filtrees)): ?>
+<div class="card border-0 shadow-sm mb-4" style="background:rgba(10,25,47,0.88);border:1px solid rgba(100,255,218,0.28) !important;">
+    <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3 py-3">
+        <div>
+            <div class="fw-bold text-white"><i class="fas fa-file-archive text-info me-2"></i>Téléchargement groupé des cartes avec photos (<?php echo count($cartes_filtrees); ?> affichée(s))</div>
+            <div class="small text-secondary">Exportez toutes les cartes filtrées (ou uniquement les cartes cochées) en HD 300 DPI avec photo du membre.</div>
+            <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" id="chkIncludeRawPhotos" checked>
+                <label class="form-check-label small text-light" for="chkIncludeRawPhotos">
+                    Inclure aussi les photos d'identité originales dans le dossier <code>photos/</code> du ZIP
+                </label>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-info text-dark fw-bold" id="btnBatchPdfZip" onclick="telechargerLotCartesZip('pdf')">
+                <i class="fas fa-file-pdf me-1"></i> Télécharger PDF (.ZIP)
+            </button>
+            <button type="button" class="btn btn-outline-info fw-semibold" id="btnBatchPngZip" onclick="telechargerLotCartesZip('png')">
+                <i class="fas fa-images me-1"></i> Télécharger PNG (.ZIP)
+            </button>
+        </div>
+    </div>
+    <div id="batchCardsProgressWrap" class="px-3 pb-3 d-none">
+        <div class="d-flex justify-content-between small text-info mb-1">
+            <span id="batchCardsProgressLabel">Préparation des cartes avec photos...</span>
+            <span id="batchCardsProgressPct" class="font-monospace">0%</span>
+        </div>
+        <div class="progress" style="height: 7px; background: rgba(255,255,255,0.08);">
+            <div id="batchCardsProgressBar" class="progress-bar bg-info" style="width: 0%;"></div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <!-- Liste des cartes délivrées -->
 <div class="admin-cards-table-wrap shadow-sm mb-5">
     <?php if (empty($cartes_filtrees)): ?>
@@ -330,6 +365,7 @@ require_once '../includes/header.php';
             <table class="table table-hover align-middle">
                 <thead>
                     <tr>
+                        <th style="width:36px;"><input type="checkbox" class="form-check-input" id="chkAllCards" title="Tout sélectionner"></th>
                         <th>Membre</th>
                         <th>N° de membre</th>
                         <th>Type &amp; Profil</th>
@@ -347,6 +383,9 @@ require_once '../includes/header.php';
                         $mid = (int) $c['membre_id'];
                     ?>
                     <tr>
+                        <td>
+                            <input type="checkbox" class="form-check-input card-select-chk" value="<?php echo $mid; ?>" aria-label="Sélectionner la carte">
+                        </td>
                         <td>
                             <div class="d-flex align-items-center gap-2">
                                 <img src="<?php echo htmlspecialchars($thumb); ?>" onerror="this.src='../assets/default-avatar.svg'" alt="" class="admin-card-thumb">
@@ -391,6 +430,11 @@ require_once '../includes/header.php';
                                 <button type="button" class="btn btn-outline-primary" onclick="telechargerCartePng(<?php echo $mid; ?>)" title="Télécharger en Image PNG">
                                     <i class="fas fa-image"></i>
                                 </button>
+                                <?php if (!empty($c['photo'])): ?>
+                                <a href="../media-photo.php?t=<?php echo urlencode((string) $c['token_verification']); ?>&amp;dl=1" class="btn btn-outline-success" title="Télécharger la photo d'identité du membre">
+                                    <i class="fas fa-camera"></i>
+                                </a>
+                                <?php endif; ?>
                                 <button type="button" class="btn btn-outline-dark" onclick="imprimerCarte(<?php echo $mid; ?>)" title="Imprimer la carte (Recto/Verso)">
                                     <i class="fas fa-print"></i>
                                 </button>
@@ -502,7 +546,8 @@ require_once '../includes/header.php';
 </div>
 
 <script src="../js/qrcode-gen.js"></script>
-<script src="../js/carte-membre.js?v=20261206"></script>
+<script src="../js/carte-membre.js?v=20261222a"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
 const CSLMDB_CARDS_DATA = <?php echo json_encode($payloads_js, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 
@@ -549,6 +594,91 @@ function ouvrirModalSuspension(membreId) {
     document.getElementById('motif-suspension').value = '';
     const modal = new bootstrap.Modal(document.getElementById('modalSuspendreCarte'));
     modal.show();
+}
+
+const chkAllCards = document.getElementById('chkAllCards');
+if (chkAllCards) {
+    chkAllCards.addEventListener('change', function() {
+        document.querySelectorAll('.card-select-chk').forEach(function(el) {
+            el.checked = chkAllCards.checked;
+        });
+    });
+}
+
+async function telechargerLotCartesZip(format) {
+    if (typeof JSZip === 'undefined' || !window.CSLMDBCard) {
+        alert('Module ZIP ou générateur de carte indisponible.');
+        return;
+    }
+    const checkedIds = Array.from(document.querySelectorAll('.card-select-chk:checked')).map(el => parseInt(el.value, 10)).filter(Boolean);
+    const ids = checkedIds.length > 0 ? checkedIds : Object.keys(CSLMDB_CARDS_DATA).map(id => parseInt(id, 10));
+    if (ids.length === 0) {
+        alert('Aucune carte à télécharger.');
+        return;
+    }
+
+    const inclurePhotos = !!(document.getElementById('chkIncludeRawPhotos') && document.getElementById('chkIncludeRawPhotos').checked);
+    const wrap = document.getElementById('batchCardsProgressWrap');
+    const bar = document.getElementById('batchCardsProgressBar');
+    const pctEl = document.getElementById('batchCardsProgressPct');
+    const lblEl = document.getElementById('batchCardsProgressLabel');
+    const btnPdf = document.getElementById('btnBatchPdfZip');
+    const btnPng = document.getElementById('btnBatchPngZip');
+
+    wrap.classList.remove('d-none');
+    if (btnPdf) btnPdf.disabled = true;
+    if (btnPng) btnPng.disabled = true;
+
+    try {
+        const zip = new JSZip();
+        const ext = (format === 'png') ? 'png' : 'pdf';
+        for (let i = 0; i < ids.length; i++) {
+            const data = CSLMDB_CARDS_DATA[ids[i]];
+            if (!data) continue;
+            const pct = Math.round((i / ids.length) * 100);
+            bar.style.width = pct + '%';
+            pctEl.textContent = pct + '%';
+            lblEl.textContent = 'Génération ' + (i + 1) + '/' + ids.length + ' : ' + (data.prenom || '') + ' ' + (data.nom || '');
+
+            const safeNum = (data.numeroMembre || ('membre-' + ids[i])).replace(/[^a-zA-Z0-9_-]/g, '');
+            const safeNom = ((data.prenom || '') + '_' + (data.nom || '')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+            const baseName = 'carte-' + safeNum + (safeNom ? ('-' + safeNom) : '');
+
+            const blob = (format === 'png')
+                ? await window.CSLMDBCard.renderPngBlob(data)
+                : await window.CSLMDBCard.renderPdfBlob(data);
+            zip.file(baseName + '.' + ext, blob);
+
+            if (inclurePhotos && data.hasPhoto && data.photoUrl) {
+                try {
+                    const resp = await fetch(data.photoUrl, { credentials: 'same-origin' });
+                    if (resp.ok) {
+                        const pBlob = await resp.blob();
+                        const pExt = (pBlob.type && pBlob.type.indexOf('png') !== -1) ? 'png' : ((pBlob.type && pBlob.type.indexOf('webp') !== -1) ? 'webp' : 'jpg');
+                        zip.file('photos/' + safeNum + (safeNom ? ('-' + safeNom) : '') + '.' + pExt, pBlob);
+                    }
+                } catch (photoErr) {}
+            }
+        }
+
+        bar.style.width = '100%';
+        pctEl.textContent = '100%';
+        lblEl.textContent = 'Compression de l\'archive ZIP...';
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(zipBlob);
+        a.download = 'CSLMDB-Cartes-Membres-' + ext.toUpperCase() + '.zip';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        lblEl.textContent = 'Archive ZIP téléchargée (' + ids.length + ' carte(s)).';
+    } catch (err) {
+        alert('Erreur lors de la génération du ZIP : ' + (err && err.message ? err.message : err));
+    } finally {
+        if (btnPdf) btnPdf.disabled = false;
+        if (btnPng) btnPng.disabled = false;
+    }
 }
 
 <?php if ($voir_membre_id > 0 && isset($payloads_js[$voir_membre_id])): ?>
