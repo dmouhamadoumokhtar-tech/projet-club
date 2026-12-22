@@ -606,37 +606,10 @@ require_once '../includes/header.php';
     -webkit-overflow-scrolling: touch;
     margin-bottom: 0;
 }
-.container-fluid {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    padding: 0;
-}
-.row {
-    flex: 1;
-    margin: 0;
-}
-main {
-    padding: 1.5rem;
-    min-height: calc(100vh - 60px);
-    display: flex;
-    flex-direction: column;
-}
 .card {
     display: flex;
     flex-direction: column;
     margin-bottom: 1.25rem;
-}
-.card-body {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    padding: 0;
-}
-.tab-content, .tab-pane {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
 }
 
 @media (min-width: 768px) {

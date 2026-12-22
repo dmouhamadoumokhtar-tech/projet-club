@@ -83,6 +83,22 @@ body.admin-tw .text-muted {
     color: #94a3b8 !important;
 }
 
+body.admin-tw .card-header.bg-white,
+body.admin-tw .card-header.bg-light {
+    background-color: rgba(10, 22, 41, 0.85) !important;
+    color: #f8fafc !important;
+}
+
+body.admin-tw .text-dark:not(.badge):not(.btn):not(.alert),
+body.admin-tw .modal-content.text-dark {
+    color: #e2e8f0 !important;
+}
+
+body.admin-tw .bg-light:not(.badge):not(.btn) {
+    background-color: rgba(15, 28, 49, 0.78) !important;
+    color: #e2e8f0 !important;
+}
+
 body.admin-tw .nav-tabs {
     border-bottom-color: rgba(148, 163, 184, 0.2);
 }

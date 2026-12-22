@@ -176,7 +176,7 @@ $seo_google_verif = trim((string) (getenv('GOOGLE_SITE_VERIFICATION') ?: ''));
     <?php if ($isAdmin && $dansAdmin): ?>
     <!-- Navbar Admin (Tailwind CSS + Bootstrap Collapse) -->
     <nav class="navbar navbar-expand-xl navbar-dark tw-sticky tw-top-0 tw-z-40 tw-bg-[#061224]/90 tw-backdrop-blur-md tw-border-b tw-border-slate-700/50 tw-py-2.5">
-        <div class="container-fluid tw-max-w-[1320px] tw-mx-auto tw-px-4">
+        <div class="tw-w-full tw-max-w-[1320px] tw-mx-auto tw-px-4 tw-flex tw-flex-wrap tw-items-center tw-justify-between">
             <a class="navbar-brand fw-bold tw-flex tw-items-center tw-gap-2.5 tw-text-white" href="<?php echo $prefixe_chemin; ?>admin/index.php">
                 <img src="<?php echo $prefixe_chemin; ?>assets/logo-cslmdb.png" alt="Logo CSLMDB" class="tw-h-9 tw-w-9 tw-rounded-full tw-bg-white tw-p-0.5 tw-object-contain tw-ring-2 tw-ring-cyan-400/40">
                 <div class="tw-leading-tight">
