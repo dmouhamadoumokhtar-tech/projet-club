@@ -139,6 +139,30 @@ $seo_google_verif = trim((string) (getenv('GOOGLE_SITE_VERIFICATION') ?: ''));
     <!-- Styles personnalisés (version statique pour permettre la mise en cache) -->
     <link rel="stylesheet" href="<?php echo $prefixe_chemin; ?>css/style.css?v=<?php echo $css_version; ?>">
     <link rel="stylesheet" href="<?php echo $prefixe_chemin; ?>css/carte-membre.css?v=<?php echo $css_version; ?>">
+    <?php if ($isAdmin && $dansAdmin): ?>
+    <!-- Tailwind CSS (scopé tw- sans preflight pour cohabiter avec Bootstrap 5 en admin) -->
+    <script>
+        window.tailwind = window.tailwind || {};
+        tailwind.config = {
+            prefix: 'tw-',
+            corePlugins: { preflight: false },
+            theme: {
+                extend: {
+                    colors: {
+                        navy: { 950: '#020c1b', 900: '#0a192f', 800: '#112240' },
+                        accent: '#64ffda'
+                    },
+                    fontFamily: {
+                        sans: ['Outfit', 'sans-serif'],
+                        mono: ['Space Mono', 'monospace']
+                    }
+                }
+            }
+        };
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="<?php echo $prefixe_chemin; ?>css/admin-tailwind.css?v=20261222a">
+    <?php endif; ?>
 
     <style>
         img { max-width: 100%; height: auto; }
@@ -146,51 +170,53 @@ $seo_google_verif = trim((string) (getenv('GOOGLE_SITE_VERIFICATION') ?: ''));
         body { background-color: #020c1b; color: #ccd6f6; }
     </style>
 </head>
-<body class="d-flex flex-column min-vh-100">
+<body class="d-flex flex-column min-vh-100<?php echo ($isAdmin && $dansAdmin) ? ' admin-tw' : ''; ?>">
 
     <?php if ($isAdmin && $dansAdmin): ?>
-    <!-- Navbar Admin -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-        <div class="container">
-            <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="<?php echo $prefixe_chemin; ?>admin/index.php">
-                <img src="<?php echo $prefixe_chemin; ?>assets/logo-cslmdb.png" alt="Logo CSLMDB" style="height: 36px; width: 36px; border-radius: 50%; background:#fff; padding:1px; object-fit: contain;">
-                <span style="font-family: 'Space Mono', monospace;">ADMIN CONSOLE</span>
+    <!-- Navbar Admin (Tailwind CSS + Bootstrap Collapse) -->
+    <nav class="navbar navbar-expand-xl navbar-dark tw-sticky tw-top-0 tw-z-40 tw-bg-[#061224]/90 tw-backdrop-blur-md tw-border-b tw-border-slate-700/50 tw-py-2.5">
+        <div class="container-fluid tw-max-w-[1320px] tw-mx-auto tw-px-4">
+            <a class="navbar-brand fw-bold tw-flex tw-items-center tw-gap-2.5 tw-text-white" href="<?php echo $prefixe_chemin; ?>admin/index.php">
+                <img src="<?php echo $prefixe_chemin; ?>assets/logo-cslmdb.png" alt="Logo CSLMDB" class="tw-h-9 tw-w-9 tw-rounded-full tw-bg-white tw-p-0.5 tw-object-contain tw-ring-2 tw-ring-cyan-400/40">
+                <div class="tw-leading-tight">
+                    <span class="tw-font-mono tw-text-sm tw-tracking-wider tw-text-white">ADMIN <span class="tw-text-[#64ffda]">CSLMDB</span></span>
+                </div>
             </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarAdmin">
+            <button class="navbar-toggler tw-border-slate-600/60" type="button" data-bs-toggle="collapse" data-bs-target="#navbarAdmin">
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarAdmin">
-                <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
-                    <li class="nav-item"><a class="nav-link <?php echo getClasseActive('index', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/index.php">Dashboard</a></li>
+                <ul class="navbar-nav ms-auto mb-2 mb-xl-0 tw-items-xl-center tw-gap-1">
+                    <li class="nav-item"><a class="nav-link admin-tw-nav-link <?php echo getClasseActive('index', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/index.php">Dashboard</a></li>
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('membres') || cslmdb_a_permission('membres_lecture')): ?>
-                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-membres', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-membres.php">Membres</a></li>
+                        <li class="nav-item"><a class="nav-link admin-tw-nav-link <?php echo getClasseActive('gestion-membres', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-membres.php">Membres</a></li>
                     <?php endif; ?>
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('cartes')): ?>
-                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-cartes', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-cartes.php">Cartes</a></li>
+                        <li class="nav-item"><a class="nav-link admin-tw-nav-link <?php echo getClasseActive('gestion-cartes', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-cartes.php">Cartes</a></li>
                     <?php endif; ?>
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('alumni')): ?>
-                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-alumni', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-alumni.php">Alumni</a></li>
+                        <li class="nav-item"><a class="nav-link admin-tw-nav-link <?php echo getClasseActive('gestion-alumni', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-alumni.php">Alumni</a></li>
                     <?php endif; ?>
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('organisation') || cslmdb_a_permission('organisation_commission')): ?>
-                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-organisation', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-organisation.php">Organisation</a></li>
+                        <li class="nav-item"><a class="nav-link admin-tw-nav-link <?php echo getClasseActive('gestion-organisation', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-organisation.php">Organisation</a></li>
                     <?php endif; ?>
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('projets')): ?>
-                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-projets', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-projets.php">Projets</a></li>
+                        <li class="nav-item"><a class="nav-link admin-tw-nav-link <?php echo getClasseActive('gestion-projets', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-projets.php">Projets</a></li>
                     <?php endif; ?>
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('defis')): ?>
-                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-defis', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-defis.php">12 Défis</a></li>
+                        <li class="nav-item"><a class="nav-link admin-tw-nav-link <?php echo getClasseActive('gestion-defis', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-defis.php">12 Défis</a></li>
                     <?php endif; ?>
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('galerie')): ?>
-                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-galerie', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-galerie.php">Galerie</a></li>
+                        <li class="nav-item"><a class="nav-link admin-tw-nav-link <?php echo getClasseActive('gestion-galerie', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-galerie.php">Galerie</a></li>
                     <?php endif; ?>
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('infos')): ?>
-                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-informations', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-informations.php">Infos</a></li>
+                        <li class="nav-item"><a class="nav-link admin-tw-nav-link <?php echo getClasseActive('gestion-informations', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-informations.php">Infos</a></li>
                     <?php endif; ?>
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('messages')): ?>
-                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-messages', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-messages.php">Messages</a></li>
+                        <li class="nav-item"><a class="nav-link admin-tw-nav-link <?php echo getClasseActive('gestion-messages', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-messages.php">Messages</a></li>
                     <?php endif; ?>
                     <?php if (!function_exists('cslmdb_a_permission') || cslmdb_a_permission('roles') || cslmdb_a_permission('audit') || cslmdb_a_permission('membres')): ?>
-                        <li class="nav-item"><a class="nav-link <?php echo getClasseActive('gestion-roles', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-roles.php">Rôles &amp; Audit</a></li>
+                        <li class="nav-item"><a class="nav-link admin-tw-nav-link <?php echo getClasseActive('gestion-roles', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>admin/gestion-roles.php">Rôles &amp; Audit</a></li>
                     <?php endif; ?>
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="adminEcoDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
