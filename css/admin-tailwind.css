@@ -99,6 +99,16 @@ body.admin-tw .nav-tabs .nav-link.active {
     border-color: rgba(148, 163, 184, 0.2) rgba(148, 163, 184, 0.2) transparent !important;
 }
 
+/* Sécurité taille logo navbar admin avant même le chargement du CDN Tailwind */
+body.admin-tw nav .navbar-brand img {
+    height: 36px;
+    width: 36px;
+    border-radius: 9999px;
+    background: #ffffff;
+    padding: 2px;
+    object-fit: contain;
+}
+
 /* Navbar Admin Tailwind */
 .admin-tw-nav-link {
     color: #cbd5e1 !important;

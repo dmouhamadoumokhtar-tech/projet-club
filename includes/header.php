@@ -141,27 +141,28 @@ $seo_google_verif = trim((string) (getenv('GOOGLE_SITE_VERIFICATION') ?: ''));
     <link rel="stylesheet" href="<?php echo $prefixe_chemin; ?>css/carte-membre.css?v=<?php echo $css_version; ?>">
     <?php if ($isAdmin && $dansAdmin): ?>
     <!-- Tailwind CSS (scopé tw- sans preflight pour cohabiter avec Bootstrap 5 en admin) -->
+    <script src="https://cdn.tailwindcss.com"></script>
     <script>
-        window.tailwind = window.tailwind || {};
-        tailwind.config = {
-            prefix: 'tw-',
-            corePlugins: { preflight: false },
-            theme: {
-                extend: {
-                    colors: {
-                        navy: { 950: '#020c1b', 900: '#0a192f', 800: '#112240' },
-                        accent: '#64ffda'
-                    },
-                    fontFamily: {
-                        sans: ['Outfit', 'sans-serif'],
-                        mono: ['Space Mono', 'monospace']
+        if (typeof tailwind !== 'undefined') {
+            tailwind.config = {
+                prefix: 'tw-',
+                corePlugins: { preflight: false },
+                theme: {
+                    extend: {
+                        colors: {
+                            navy: { 950: '#020c1b', 900: '#0a192f', 800: '#112240' },
+                            accent: '#64ffda'
+                        },
+                        fontFamily: {
+                            sans: ['Outfit', 'sans-serif'],
+                            mono: ['Space Mono', 'monospace']
+                        }
                     }
                 }
-            }
-        };
+            };
+        }
     </script>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="<?php echo $prefixe_chemin; ?>css/admin-tailwind.css?v=20261222a">
+    <link rel="stylesheet" href="<?php echo $prefixe_chemin; ?>css/admin-tailwind.css?v=20261222b">
     <?php endif; ?>
 
     <style>
