@@ -41,20 +41,25 @@ try {
     $hero_photos_alumni = [];
 
     $resB = $mysqli->query("
-        SELECT b.prenom, b.nom, b.fonction, b.photo, m.photo AS membre_photo
+        SELECT b.nom_complet, b.poste, b.photo, m.prenom AS membre_prenom, m.nom AS membre_nom, m.photo AS membre_photo
         FROM bureaux_mandats b
         LEFT JOIN membres m ON m.id = b.membre_id
-        ORDER BY b.est_actuel DESC, b.ordre_affichage ASC, b.id ASC
+        WHERE b.est_actuel = 1
+        ORDER BY b.ordre_affichage ASC, b.id ASC
         LIMIT 24
     ");
     if ($resB) {
         while ($rb = $resB->fetch_assoc()) {
             $urlB = cslmdb_resoudre_photo_profil('bureau', $rb['photo'] ?? null, $rb['membre_photo'] ?? null);
             if ($urlB !== '' && stripos($urlB, 'default-avatar') === false) {
+                $nomBureau = trim((string) ($rb['nom_complet'] ?? ''));
+                if ($nomBureau === '') {
+                    $nomBureau = trim((string) ($rb['membre_prenom'] ?? '') . ' ' . (string) ($rb['membre_nom'] ?? ''));
+                }
                 $hero_photos_bureau[] = [
                     'url'   => $urlB,
-                    'nom'   => trim(($rb['prenom'] ?? '') . ' ' . ($rb['nom'] ?? '')),
-                    'label' => trim((string) ($rb['fonction'] ?? 'Bureau')),
+                    'nom'   => $nomBureau,
+                    'label' => trim((string) ($rb['poste'] ?? 'Bureau')),
                     'type'  => 'Bureau',
                 ];
             }
