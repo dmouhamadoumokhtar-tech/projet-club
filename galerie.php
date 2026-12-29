@@ -233,6 +233,33 @@ require_once 'includes/header.php';
 <!-- Scripts Plyr et GLightbox -->
 <script src="https://cdn.jsdelivr.net/npm/plyr@3.7.8/dist/plyr.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/glightbox/dist/js/glightbox.min.js"></script>
+<style>
+    .glightbox-container {
+        background: rgba(2, 12, 27, 0.96);
+    }
+
+    .glightbox-container .gslide-image img {
+        max-width: calc(100vw - 48px) !important;
+        max-height: calc(100vh - 96px) !important;
+        width: auto !important;
+        height: auto !important;
+        object-fit: contain;
+        border-radius: 10px;
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+    }
+
+    .glightbox-container .gslide-description {
+        max-width: min(900px, calc(100vw - 48px));
+        margin: 0 auto;
+    }
+
+    @media (max-width: 767.98px) {
+        .glightbox-container .gslide-image img {
+            max-width: calc(100vw - 20px) !important;
+            max-height: calc(100vh - 76px) !important;
+        }
+    }
+</style>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const lightbox = GLightbox({
@@ -240,6 +267,15 @@ document.addEventListener('DOMContentLoaded', function() {
         touchNavigation: true,
         loop: true,
         autoplayVideos: true,
+        width: '92vw',
+        height: '92vh',
+        closeOnOutsideClick: true,
+        closeButton: true,
+        zoomable: true,
+        draggable: true,
+        openEffect: 'zoom',
+        closeEffect: 'fade',
+        slideEffect: 'slide',
         plyr: {
             css: 'https://cdn.jsdelivr.net/npm/plyr@3.7.8/dist/plyr.css',
             js: 'https://cdn.jsdelivr.net/npm/plyr@3.7.8/dist/plyr.min.js',
