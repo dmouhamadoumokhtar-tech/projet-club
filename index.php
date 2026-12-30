@@ -95,9 +95,19 @@ try {
     error_log('CSLMDB index ecosystem load error: ' . $e->getMessage());
 }
 
-// Préparer deux rubans continus sans doublons visuels vides
+// Préparer trois rubans continus avec des séries distinctes pour le Hero.
 $hero_row_1 = $hero_photos_bureau;
 $hero_row_2 = $hero_photos_alumni;
+$hero_row_3 = [];
+
+foreach (array_merge($hero_photos_bureau, $hero_photos_alumni) as $index => $item) {
+    if ($index % 2 === 0) {
+        $hero_row_3[] = $item;
+    }
+}
+if (empty($hero_row_3)) {
+    $hero_row_3 = $hero_photos_bureau ?: $hero_photos_alumni;
+}
 if (empty($hero_row_1) && !empty($hero_row_2)) {
     $hero_row_1 = $hero_row_2;
 }
@@ -112,6 +122,9 @@ if ($hero_a_photos) {
     while (count($hero_row_2) < 8) {
         $hero_row_2 = array_merge($hero_row_2, $hero_row_2);
     }
+    while (count($hero_row_3) < 8) {
+        $hero_row_3 = array_merge($hero_row_3, $hero_row_3);
+    }
 }
 
 $titre_page = "CSLMDB — Science & Innovation Ecosystem";
@@ -122,25 +135,39 @@ require_once 'includes/header.php';
 <section id="hero-canvas-container">
     <canvas id="bg-canvas"></canvas>
     <?php if ($hero_a_photos): ?>
-    <div class="hero-mosaic-backdrop" aria-hidden="true">
+    <div class="hero-mosaic-backdrop">
         <div class="hero-mosaic-track hero-mosaic-left">
             <?php foreach (array_merge($hero_row_1, $hero_row_1) as $item): ?>
-                <div class="hero-mosaic-card">
-                    <img src="<?php echo e($item['url']); ?>" alt="" loading="lazy" onerror="this.closest('.hero-mosaic-card').style.display='none'">
+                <div class="hero-mosaic-card" title="<?php echo e($item['nom'] . ' — ' . $item['label']); ?>">
+                    <img src="<?php echo e($item['url']); ?>" alt="<?php echo e($item['nom']); ?>" loading="lazy" decoding="async" onerror="this.closest('.hero-mosaic-card').style.display='none'">
                     <div class="hero-mosaic-caption">
                         <span class="hero-mosaic-badge"><?php echo e($item['type']); ?></span>
                         <span class="hero-mosaic-name"><?php echo e($item['nom']); ?></span>
+                        <span class="hero-mosaic-role"><?php echo e($item['label']); ?></span>
                     </div>
                 </div>
             <?php endforeach; ?>
         </div>
         <div class="hero-mosaic-track hero-mosaic-right">
             <?php foreach (array_merge($hero_row_2, $hero_row_2) as $item): ?>
-                <div class="hero-mosaic-card">
-                    <img src="<?php echo e($item['url']); ?>" alt="" loading="lazy" onerror="this.closest('.hero-mosaic-card').style.display='none'">
+                <div class="hero-mosaic-card" title="<?php echo e($item['nom'] . ' — ' . $item['label']); ?>">
+                    <img src="<?php echo e($item['url']); ?>" alt="<?php echo e($item['nom']); ?>" loading="lazy" decoding="async" onerror="this.closest('.hero-mosaic-card').style.display='none'">
                     <div class="hero-mosaic-caption">
                         <span class="hero-mosaic-badge hero-mosaic-badge-alt"><?php echo e($item['label']); ?></span>
                         <span class="hero-mosaic-name"><?php echo e($item['nom']); ?></span>
+                        <span class="hero-mosaic-role"><?php echo e($item['type']); ?></span>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+        <div class="hero-mosaic-track hero-mosaic-center">
+            <?php foreach (array_merge($hero_row_3, $hero_row_3) as $item): ?>
+                <div class="hero-mosaic-card" title="<?php echo e($item['nom'] . ' — ' . $item['label']); ?>">
+                    <img src="<?php echo e($item['url']); ?>" alt="<?php echo e($item['nom']); ?>" loading="lazy" decoding="async" onerror="this.closest('.hero-mosaic-card').style.display='none'">
+                    <div class="hero-mosaic-caption">
+                        <span class="hero-mosaic-badge"><?php echo e($item['type']); ?></span>
+                        <span class="hero-mosaic-name"><?php echo e($item['nom']); ?></span>
+                        <span class="hero-mosaic-role"><?php echo e($item['label']); ?></span>
                     </div>
                 </div>
             <?php endforeach; ?>
@@ -366,11 +393,12 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!canvas || !heroContainer) return;
 
     const ctx = canvas.getContext('2d');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let width, height;
     let particles = [];
-    const particleCount = 60;
-    const connectionDistance = 140;
-    const mouseDistance = 180;
+    const particleCount = 34;
+    const connectionDistance = 105;
+    const mouseDistance = 150;
 
     function resize() {
         width = canvas.width = window.innerWidth;
@@ -381,9 +409,9 @@ document.addEventListener('DOMContentLoaded', function() {
         constructor() {
             this.x = Math.random() * width;
             this.y = Math.random() * height;
-            this.vx = (Math.random() - 0.5) * 1.2;
-            this.vy = (Math.random() - 0.5) * 1.2;
-            this.size = Math.random() * 2 + 1;
+            this.vx = (Math.random() - 0.5) * 0.55;
+            this.vy = (Math.random() - 0.5) * 0.55;
+            this.size = Math.random() * 1.3 + 0.5;
         }
         update() {
             this.x += this.vx;
@@ -392,7 +420,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (this.y < 0 || this.y > height) this.vy *= -1;
         }
         draw() {
-            ctx.fillStyle = 'rgba(100, 255, 218, 0.7)';
+            ctx.fillStyle = 'rgba(100, 255, 218, 0.42)';
             ctx.beginPath();
             ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
             ctx.fill();
@@ -424,8 +452,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 const dy = particles[i].y - particles[j].y;
                 const distance = Math.sqrt(dx * dx + dy * dy);
                 if (distance < connectionDistance) {
-                    ctx.strokeStyle = `rgba(100, 255, 218, ${1 - distance / connectionDistance})`;
-                    ctx.lineWidth = 1;
+                    ctx.strokeStyle = `rgba(100, 255, 218, ${(1 - distance / connectionDistance) * 0.22})`;
+                    ctx.lineWidth = 0.7;
                     ctx.beginPath();
                     ctx.moveTo(particles[i].x, particles[i].y);
                     ctx.lineTo(particles[j].x, particles[j].y);
@@ -437,8 +465,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 const dy = particles[i].y - mouse.y;
                 const distance = Math.sqrt(dx * dx + dy * dy);
                 if (distance < mouseDistance) {
-                    ctx.strokeStyle = `rgba(87, 203, 255, ${1 - distance / mouseDistance})`;
-                    ctx.lineWidth = 1.4;
+                    ctx.strokeStyle = `rgba(87, 203, 255, ${(1 - distance / mouseDistance) * 0.32})`;
+                    ctx.lineWidth = 0.9;
                     ctx.beginPath();
                     ctx.moveTo(particles[i].x, particles[i].y);
                     ctx.lineTo(mouse.x, mouse.y);
@@ -452,6 +480,10 @@ document.addEventListener('DOMContentLoaded', function() {
     window.addEventListener('resize', () => { resize(); initParticles(); });
     resize();
     initParticles();
+    if (reducedMotion) {
+        particles.forEach(p => p.draw());
+        return;
+    }
     animate();
 });
 </script>
