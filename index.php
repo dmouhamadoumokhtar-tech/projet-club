@@ -438,9 +438,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const ctx = canvas.getContext('2d');
     let width, height;
     let particles = [];
-    const particleCount = 34;
-    const connectionDistance = 105;
-    const mouseDistance = 150;
+    const particleCount = 92;
+    const connectionDistance = 145;
+    const mouseDistance = 190;
 
     function resize() {
         width = canvas.width = window.innerWidth;
@@ -451,9 +451,9 @@ document.addEventListener('DOMContentLoaded', function() {
         constructor() {
             this.x = Math.random() * width;
             this.y = Math.random() * height;
-            this.vx = (Math.random() - 0.5) * 0.55;
-            this.vy = (Math.random() - 0.5) * 0.55;
-            this.size = Math.random() * 1.3 + 0.5;
+            this.vx = (Math.random() - 0.5) * 0.72;
+            this.vy = (Math.random() - 0.5) * 0.72;
+            this.size = Math.random() * 1.8 + 0.7;
         }
         update() {
             this.x += this.vx;
@@ -462,7 +462,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (this.y < 0 || this.y > height) this.vy *= -1;
         }
         draw() {
-            ctx.fillStyle = 'rgba(100, 255, 218, 0.42)';
+            ctx.fillStyle = 'rgba(100, 255, 218, 0.72)';
             ctx.beginPath();
             ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
             ctx.fill();
@@ -494,8 +494,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 const dy = particles[i].y - particles[j].y;
                 const distance = Math.sqrt(dx * dx + dy * dy);
                 if (distance < connectionDistance) {
-                    ctx.strokeStyle = `rgba(100, 255, 218, ${(1 - distance / connectionDistance) * 0.22})`;
-                    ctx.lineWidth = 0.7;
+                    ctx.strokeStyle = `rgba(100, 255, 218, ${(1 - distance / connectionDistance) * 0.42})`;
+                    ctx.lineWidth = 0.9;
                     ctx.beginPath();
                     ctx.moveTo(particles[i].x, particles[i].y);
                     ctx.lineTo(particles[j].x, particles[j].y);
@@ -507,8 +507,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 const dy = particles[i].y - mouse.y;
                 const distance = Math.sqrt(dx * dx + dy * dy);
                 if (distance < mouseDistance) {
-                    ctx.strokeStyle = `rgba(87, 203, 255, ${(1 - distance / mouseDistance) * 0.32})`;
-                    ctx.lineWidth = 0.9;
+                    ctx.strokeStyle = `rgba(87, 203, 255, ${(1 - distance / mouseDistance) * 0.48})`;
+                    ctx.lineWidth = 1.1;
                     ctx.beginPath();
                     ctx.moveTo(particles[i].x, particles[i].y);
                     ctx.lineTo(mouse.x, mouse.y);
