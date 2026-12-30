@@ -386,28 +386,139 @@ a:hover {
 }
 
 @media (max-width: 767.98px) {
+    #hero-canvas-container {
+        min-height: 690px;
+        height: 92svh;
+        max-height: 820px;
+    }
+
+    .hero-content {
+        max-width: 620px;
+        padding: 48px 16px 34px;
+    }
+
+    .hero-content .ecosystem-pill {
+        max-width: 94%;
+        justify-content: center;
+        font-size: clamp(0.62rem, 2.6vw, 0.72rem);
+        text-align: center;
+    }
+
+    .hero-title {
+        font-size: clamp(2.35rem, 12vw, 3.6rem);
+        line-height: 1.02;
+        margin-bottom: 1.1rem;
+    }
+
+    .hero-subtitle {
+        font-size: clamp(0.95rem, 4vw, 1.12rem);
+        line-height: 1.55;
+        max-width: 520px;
+        margin-bottom: 1.65rem;
+    }
+
+    .hero-content .btn {
+        min-height: 48px;
+        padding: 0.72rem 1.15rem;
+        font-size: 0.92rem;
+    }
+
     .hero-mosaic-backdrop {
-        opacity: 0.32;
-        padding: 18px 0;
+        inset: -18px -45vw;
+        opacity: 0.28;
+        padding: 12px 0;
+        gap: 14px;
+        transform: rotate(-2deg) scale(1.01);
+        -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
+        mask-image: linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
     }
     .hero-mosaic-card {
-        width: 118px;
-        height: 152px;
-        border-radius: 14px;
+        width: clamp(96px, 31vw, 118px);
+        height: clamp(128px, 41vw, 152px);
+        border-radius: 13px;
     }
     .hero-mosaic-track {
-        gap: 14px;
+        gap: 12px;
     }
-    .hero-mosaic-backdrop {
-        gap: 16px;
+    .hero-mosaic-center {
+        display: none;
     }
     .hero-mosaic-caption {
         transform: translateY(0);
         opacity: 1;
-        padding: 24px 8px 8px;
+        padding: 22px 7px 7px;
+    }
+    .hero-mosaic-badge {
+        font-size: 0.53rem;
+    }
+    .hero-mosaic-name {
+        font-size: 0.66rem;
     }
     .hero-mosaic-role {
         display: none;
+    }
+}
+
+@media (min-width: 768px) and (max-width: 991.98px) {
+    #hero-canvas-container {
+        min-height: 720px;
+        height: 88vh;
+    }
+
+    .hero-content {
+        max-width: 760px;
+        padding: 0 28px;
+    }
+
+    .hero-title {
+        font-size: clamp(3.2rem, 8vw, 4.2rem);
+    }
+
+    .hero-subtitle {
+        font-size: 1.15rem;
+        max-width: 680px;
+    }
+
+    .hero-mosaic-backdrop {
+        opacity: 0.42;
+        gap: 18px;
+    }
+
+    .hero-mosaic-card {
+        width: 138px;
+        height: 178px;
+    }
+
+    .hero-mosaic-track {
+        gap: 18px;
+    }
+}
+
+@media (max-width: 575.98px) {
+    #hero-canvas-container {
+        min-height: 720px;
+        height: 94svh;
+    }
+
+    .hero-content {
+        padding-top: 58px;
+    }
+
+    .hero-title {
+        font-size: clamp(2.15rem, 11.5vw, 3.15rem);
+    }
+
+    .hero-subtitle {
+        line-height: 1.48;
+        margin-bottom: 1.35rem;
+    }
+
+    .hero-content > div.d-flex {
+        gap: 0.65rem !important;
+    }
+
+    .hero-content .btn {
+        width: min(92%, 340px);
     }
 }
 
