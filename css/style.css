@@ -424,21 +424,21 @@ a:hover {
     }
 
     .hero-mosaic-backdrop {
-        inset: -18px -45vw;
-        opacity: 0.28;
-        padding: 12px 0;
-        gap: 14px;
-        transform: rotate(-2deg) scale(1.01);
+        inset: -18px -25vw;
+        opacity: 0.34;
+        padding: 10px 0;
+        gap: 18px;
+        transform: rotate(-1.5deg) scale(1);
         -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
         mask-image: linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
     }
     .hero-mosaic-card {
-        width: clamp(96px, 31vw, 118px);
-        height: clamp(128px, 41vw, 152px);
-        border-radius: 13px;
+        width: clamp(250px, 78vw, 310px);
+        height: clamp(220px, 68vw, 280px);
+        border-radius: 18px;
     }
     .hero-mosaic-track {
-        gap: 12px;
+        gap: 18px;
     }
     .hero-mosaic-center {
         display: none;
@@ -446,13 +446,13 @@ a:hover {
     .hero-mosaic-caption {
         transform: translateY(0);
         opacity: 1;
-        padding: 22px 7px 7px;
+        padding: 30px 12px 12px;
     }
     .hero-mosaic-badge {
-        font-size: 0.53rem;
+        font-size: 0.58rem;
     }
     .hero-mosaic-name {
-        font-size: 0.66rem;
+        font-size: 0.76rem;
     }
     .hero-mosaic-role {
         display: none;
@@ -485,12 +485,12 @@ a:hover {
     }
 
     .hero-mosaic-card {
-        width: 138px;
-        height: 178px;
+        width: clamp(270px, 42vw, 330px);
+        height: clamp(220px, 34vw, 270px);
     }
 
     .hero-mosaic-track {
-        gap: 18px;
+        gap: 22px;
     }
 }
 
@@ -519,6 +519,20 @@ a:hover {
 
     .hero-content .btn {
         width: min(92%, 340px);
+    }
+
+    .hero-mosaic-backdrop {
+        opacity: 0.38;
+    }
+
+    .hero-mosaic-card {
+        width: 82vw;
+        max-width: 330px;
+        height: 238px;
+    }
+
+    .hero-mosaic-track {
+        gap: 16px;
     }
 }
 
