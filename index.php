@@ -51,7 +51,7 @@ try {
         if ($resB) {
             while ($rb = $resB->fetch_assoc()) {
                 $urlB = cslmdb_resoudre_photo_profil('bureau', $rb['photo'] ?? null, $rb['membre_photo'] ?? null);
-                if ($urlB !== '' && stripos($urlB, 'default-avatar') === false) {
+                if ($urlB !== '') {
                     $hero_photos_bureau[] = [
                         'url'   => $urlB,
                         'nom'   => trim((string) ($rb['nom_complet'] ?? 'Membre du Bureau')),
@@ -67,7 +67,7 @@ try {
 
     try {
         $resA = $mysqli->query("
-            SELECT a.prenom, a.nom, a.promotion, a.ancienne_fonction, a.photo, m.photo AS membre_photo
+            SELECT a.prenom, a.nom, a.promotion, a.ancienne_fonction, a.temoignage, a.photo, m.photo AS membre_photo
             FROM alumni_profiles a
             LEFT JOIN membres m ON m.id = a.membre_id
             WHERE a.statut = 'valide' AND COALESCE(a.afficher_photo, 1) = 1
@@ -77,13 +77,14 @@ try {
         if ($resA) {
             while ($ra = $resA->fetch_assoc()) {
                 $urlA = cslmdb_resoudre_photo_profil('alumni', $ra['photo'] ?? null, $ra['membre_photo'] ?? null);
-                if ($urlA !== '' && stripos($urlA, 'default-avatar') === false) {
+                if ($urlA !== '') {
                     $promoTxt = !empty($ra['promotion']) ? ('Promo ' . $ra['promotion']) : (!empty($ra['ancienne_fonction']) ? $ra['ancienne_fonction'] : 'Alumni');
                     $hero_photos_alumni[] = [
                         'url'   => $urlA,
                         'nom'   => trim(($ra['prenom'] ?? '') . ' ' . ($ra['nom'] ?? '')),
                         'label' => $promoTxt,
                         'type'  => 'Alumni',
+                        'message' => trim((string) ($ra['temoignage'] ?? '')),
                     ];
                 }
             }
@@ -95,37 +96,7 @@ try {
     error_log('CSLMDB index ecosystem load error: ' . $e->getMessage());
 }
 
-// Préparer trois rubans continus avec des séries distinctes pour le Hero.
-$hero_row_1 = $hero_photos_bureau;
-$hero_row_2 = $hero_photos_alumni;
-$hero_row_3 = [];
-
-foreach (array_merge($hero_photos_bureau, $hero_photos_alumni) as $index => $item) {
-    if ($index % 2 === 0) {
-        $hero_row_3[] = $item;
-    }
-}
-if (empty($hero_row_3)) {
-    $hero_row_3 = $hero_photos_bureau ?: $hero_photos_alumni;
-}
-if (empty($hero_row_1) && !empty($hero_row_2)) {
-    $hero_row_1 = $hero_row_2;
-}
-if (empty($hero_row_2) && !empty($hero_row_1)) {
-    $hero_row_2 = array_reverse($hero_row_1);
-}
-$hero_a_photos = (!empty($hero_row_1) || !empty($hero_row_2));
-if ($hero_a_photos) {
-    while (count($hero_row_1) < 8) {
-        $hero_row_1 = array_merge($hero_row_1, $hero_row_1);
-    }
-    while (count($hero_row_2) < 8) {
-        $hero_row_2 = array_merge($hero_row_2, $hero_row_2);
-    }
-    while (count($hero_row_3) < 8) {
-        $hero_row_3 = array_merge($hero_row_3, $hero_row_3);
-    }
-}
+$hero_a_photos = (!empty($hero_photos_bureau) || !empty($hero_photos_alumni));
 
 $titre_page = "CSLMDB — Science & Innovation Ecosystem";
 require_once 'includes/header.php';
@@ -135,42 +106,33 @@ require_once 'includes/header.php';
 <section id="hero-canvas-container">
     <canvas id="bg-canvas"></canvas>
     <?php if ($hero_a_photos): ?>
-    <div class="hero-mosaic-backdrop">
-        <div class="hero-mosaic-track hero-mosaic-left">
-            <?php foreach (array_merge($hero_row_1, $hero_row_1) as $item): ?>
-                <div class="hero-mosaic-card" title="<?php echo e($item['nom'] . ' — ' . $item['label']); ?>">
-                    <img src="<?php echo e($item['url']); ?>" alt="<?php echo e($item['nom']); ?>" loading="lazy" decoding="async" onerror="this.closest('.hero-mosaic-card').style.display='none'">
-                    <div class="hero-mosaic-caption">
-                        <span class="hero-mosaic-badge"><?php echo e($item['type']); ?></span>
-                        <span class="hero-mosaic-name"><?php echo e($item['nom']); ?></span>
-                        <span class="hero-mosaic-role"><?php echo e($item['label']); ?></span>
-                    </div>
+    <div class="hero-people-stage" aria-label="Membres du bureau et Alumni du CSLMDB">
+        <div class="hero-person hero-person-left" data-hero-people="bureau">
+            <div class="hero-person-kicker"><i class="fas fa-users"></i> Bureau du club</div>
+            <div class="hero-person-frame">
+                <img class="hero-person-image" src="<?php echo e($hero_photos_bureau[0]['url'] ?? $hero_photos_alumni[0]['url'] ?? 'assets/default-avatar.svg'); ?>" alt="<?php echo e($hero_photos_bureau[0]['nom'] ?? 'Membre du bureau'); ?>">
+                <div class="hero-person-shade"></div>
+                <div class="hero-person-info">
+                    <span class="hero-person-badge">Bureau</span>
+                    <strong class="hero-person-name"><?php echo e($hero_photos_bureau[0]['nom'] ?? 'Membre du bureau'); ?></strong>
+                    <span class="hero-person-role"><?php echo e($hero_photos_bureau[0]['label'] ?? 'Membre du club'); ?></span>
                 </div>
-            <?php endforeach; ?>
+            </div>
         </div>
-        <div class="hero-mosaic-track hero-mosaic-right">
-            <?php foreach (array_merge($hero_row_2, $hero_row_2) as $item): ?>
-                <div class="hero-mosaic-card" title="<?php echo e($item['nom'] . ' — ' . $item['label']); ?>">
-                    <img src="<?php echo e($item['url']); ?>" alt="<?php echo e($item['nom']); ?>" loading="lazy" decoding="async" onerror="this.closest('.hero-mosaic-card').style.display='none'">
-                    <div class="hero-mosaic-caption">
-                        <span class="hero-mosaic-badge hero-mosaic-badge-alt"><?php echo e($item['label']); ?></span>
-                        <span class="hero-mosaic-name"><?php echo e($item['nom']); ?></span>
-                        <span class="hero-mosaic-role"><?php echo e($item['type']); ?></span>
-                    </div>
+        <div class="hero-person hero-person-right" data-hero-people="alumni">
+            <div class="hero-person-kicker"><i class="fas fa-user-graduate"></i> Nos Alumni</div>
+            <div class="hero-person-frame">
+                <img class="hero-person-image" src="<?php echo e($hero_photos_alumni[0]['url'] ?? $hero_photos_bureau[0]['url'] ?? 'assets/default-avatar.svg'); ?>" alt="<?php echo e($hero_photos_alumni[0]['nom'] ?? 'Alumni'); ?>">
+                <div class="hero-person-shade"></div>
+                <div class="hero-person-info">
+                    <span class="hero-person-badge hero-person-badge-alt">Alumni</span>
+                    <strong class="hero-person-name"><?php echo e($hero_photos_alumni[0]['nom'] ?? 'Alumni'); ?></strong>
+                    <span class="hero-person-role"><?php echo e($hero_photos_alumni[0]['label'] ?? 'Ancien membre'); ?></span>
+                    <?php if (!empty($hero_photos_alumni[0]['message'])): ?>
+                        <span class="hero-person-message">« <?php echo e($hero_photos_alumni[0]['message']); ?> »</span>
+                    <?php endif; ?>
                 </div>
-            <?php endforeach; ?>
-        </div>
-        <div class="hero-mosaic-track hero-mosaic-center">
-            <?php foreach (array_merge($hero_row_3, $hero_row_3) as $item): ?>
-                <div class="hero-mosaic-card" title="<?php echo e($item['nom'] . ' — ' . $item['label']); ?>">
-                    <img src="<?php echo e($item['url']); ?>" alt="<?php echo e($item['nom']); ?>" loading="lazy" decoding="async" onerror="this.closest('.hero-mosaic-card').style.display='none'">
-                    <div class="hero-mosaic-caption">
-                        <span class="hero-mosaic-badge"><?php echo e($item['type']); ?></span>
-                        <span class="hero-mosaic-name"><?php echo e($item['nom']); ?></span>
-                        <span class="hero-mosaic-role"><?php echo e($item['label']); ?></span>
-                    </div>
-                </div>
-            <?php endforeach; ?>
+            </div>
         </div>
     </div>
     <div class="hero-mosaic-vignette" aria-hidden="true"></div>
@@ -380,6 +342,60 @@ require_once 'includes/header.php';
 $scripts_supplementaires = <<<'HTML'
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    const bureauPeople = <?php echo json_encode($hero_photos_bureau, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
+    const alumniPeople = <?php echo json_encode($hero_photos_alumni, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function installHeroRotator(containerSelector, people, intervalMs) {
+        const container = document.querySelector(containerSelector);
+        if (!container || people.length < 1) return;
+
+        const image = container.querySelector('.hero-person-image');
+        const name = container.querySelector('.hero-person-name');
+        const role = container.querySelector('.hero-person-role');
+        const message = container.querySelector('.hero-person-message');
+        let index = 0;
+        let timer = null;
+
+        const show = (nextIndex) => {
+            const person = people[nextIndex];
+            if (!person) return;
+            container.classList.remove('is-entering');
+            container.classList.add('is-leaving');
+
+            window.setTimeout(() => {
+                image.src = person.url;
+                image.alt = person.nom || 'Membre du CSLMDB';
+                name.textContent = person.nom || '';
+                role.textContent = person.label || '';
+                if (message) {
+                    message.textContent = person.message ? '« ' + person.message + ' »' : '';
+                    message.hidden = !person.message;
+                }
+                container.classList.remove('is-leaving');
+                container.classList.add('is-entering');
+                window.setTimeout(() => container.classList.remove('is-entering'), 700);
+            }, reducedMotion ? 0 : 420);
+        };
+
+        if (!reducedMotion && people.length > 1) {
+            timer = window.setInterval(() => {
+                index = (index + 1) % people.length;
+                show(index);
+            }, intervalMs);
+            container.addEventListener('mouseenter', () => window.clearInterval(timer));
+            container.addEventListener('mouseleave', () => {
+                timer = window.setInterval(() => {
+                    index = (index + 1) % people.length;
+                    show(index);
+                }, intervalMs);
+            });
+        }
+    }
+
+    installHeroRotator('[data-hero-people="bureau"]', bureauPeople, 2600);
+    installHeroRotator('[data-hero-people="alumni"]', alumniPeople, 3000);
+
     document.querySelectorAll('.card-glass').forEach(card => {
         card.addEventListener('mousemove', e => {
             const rect = card.getBoundingClientRect();
@@ -393,7 +409,6 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!canvas || !heroContainer) return;
 
     const ctx = canvas.getContext('2d');
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let width, height;
     let particles = [];
     const particleCount = 34;
