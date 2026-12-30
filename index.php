@@ -339,11 +339,14 @@ require_once 'includes/header.php';
 </section>
 
 <?php
+$hero_bureau_json = json_encode($hero_photos_bureau, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+$hero_alumni_json = json_encode($hero_photos_alumni, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
 $scripts_supplementaires = <<<'HTML'
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const bureauPeople = <?php echo json_encode($hero_photos_bureau, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
-    const alumniPeople = <?php echo json_encode($hero_photos_alumni, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
+    const bureauPeople = __BUREAU_PEOPLE__;
+    const alumniPeople = __ALUMNI_PEOPLE__;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function installHeroRotator(containerSelector, people, intervalMs) {
@@ -503,6 +506,11 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 HTML;
+$scripts_supplementaires = str_replace(
+    ['__BUREAU_PEOPLE__', '__ALUMNI_PEOPLE__'],
+    [$hero_bureau_json ?: '[]', $hero_alumni_json ?: '[]'],
+    $scripts_supplementaires
+);
 
 require_once 'includes/footer.php';
 ?>
