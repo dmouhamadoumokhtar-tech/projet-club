@@ -106,22 +106,6 @@ require_once 'includes/header.php';
 <section id="hero-canvas-container">
     <canvas id="bg-canvas"></canvas>
     <?php if ($hero_a_photos): ?>
-    <div class="hero-ambient-gallery" aria-hidden="true">
-        <div class="hero-ambient-track hero-ambient-left">
-            <?php foreach (array_merge(array_slice($hero_photos_bureau, 0, 8), array_slice($hero_photos_bureau, 0, 8)) as $item): ?>
-                <div class="hero-ambient-card">
-                    <img src="<?php echo e($item['url']); ?>" alt="" loading="lazy" decoding="async">
-                </div>
-            <?php endforeach; ?>
-        </div>
-        <div class="hero-ambient-track hero-ambient-right">
-            <?php foreach (array_merge(array_slice($hero_photos_alumni, 0, 8), array_slice($hero_photos_alumni, 0, 8)) as $item): ?>
-                <div class="hero-ambient-card">
-                    <img src="<?php echo e($item['url']); ?>" alt="" loading="lazy" decoding="async">
-                </div>
-            <?php endforeach; ?>
-        </div>
-    </div>
     <div class="hero-people-stage" aria-label="Membres du bureau et Alumni du CSLMDB">
         <div class="hero-person hero-person-left" data-hero-people="bureau">
             <div class="hero-person-kicker"><i class="fas fa-users"></i> Bureau du club</div>
