@@ -1,6 +1,6 @@
 <?php
 /**
- * Réseau National & Partenariats — CSLMDB Horizon 2030
+ * Réseau National & Partenariats — CSLMDB
  * - Liste publique des clubs partenaires & institutions validés (sans données sensibles)
  * - Formulaires structurés : Proposition de partenariat & Inscription d'un club scientifique
  */
@@ -141,7 +141,7 @@ include __DIR__ . '/includes/header.php';
     <div class="row align-items-center mb-4 g-3">
         <div class="col-lg-9">
             <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-3 py-2 mb-2">
-                <i class="fas fa-network-wired me-2"></i>Réseau National Horizon 2030
+                <i class="fas fa-network-wired me-2"></i>Réseau national du club
             </span>
             <h1 class="page-title-glass mb-2">Clubs Scientifiques &amp; <span class="text-accent">Partenariats</span></h1>
             <p class="text-secondary mb-0">

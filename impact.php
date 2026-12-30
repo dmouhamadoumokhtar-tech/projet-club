@@ -1,6 +1,6 @@
 <?php
 /**
- * CSLMDB Impact — Indicateurs Réels & Trajectoire Horizon 2030 (Étape 6)
+ * CSLMDB Impact — Indicateurs Réels & Trajectoire du club
  * Règle absolue : 100 % des compteurs et graphiques sont calculés à partir de la base réelle.
  */
 require_once __DIR__ . '/includes/db.php';
@@ -71,7 +71,7 @@ try {
 } catch (Throwable $e) {
 }
 
-$titre_page = "CSLMDB Impact — Données Réelles & Horizon 2030";
+$titre_page = "CSLMDB Impact — Données Réelles & Trajectoire du club";
 include __DIR__ . '/includes/header.php';
 ?>
 
@@ -81,13 +81,13 @@ include __DIR__ . '/includes/header.php';
             <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-3 py-2 mb-2">
                 <i class="fas fa-chart-line me-2"></i>Observatoire d'Impact Réel
             </span>
-            <h1 class="display-6 fw-bold text-white mb-2">CSLMDB Impact &amp; Vision Sénégal 2030</h1>
+            <h1 class="display-6 fw-bold text-white mb-2">CSLMDB Impact &amp; Vision du club</h1>
             <p class="text-secondary mb-0">
-                Indicateurs 100 % calculés en temps réel depuis la base officielle du club : réalisations vérifiées aujourd'hui vs objectifs stratégiques 2030.
+                Indicateurs 100 % calculés en temps réel depuis la base officielle du club : réalisations vérifiées aujourd'hui vs objectifs stratégiques du club.
             </p>
         </div>
         <div class="col-lg-4 text-lg-end">
-            <a href="partenaires.php" class="btn btn-info text-dark fw-bold"><i class="fas fa-network-wired me-2"></i>Réseau National 2030</a>
+            <a href="partenaires.php" class="btn btn-info text-dark fw-bold"><i class="fas fa-network-wired me-2"></i>Réseau national du club</a>
         </div>
     </div>
 
@@ -116,10 +116,10 @@ include __DIR__ . '/includes/header.php';
         <div class="col-lg-6">
             <div class="card card-glass h-100">
                 <div class="card-body p-4">
-                    <h2 class="h5 text-white fw-bold mb-3"><i class="fas fa-compass text-warning me-2"></i>Réalisations actuelles vs Objectifs Horizon 2030</h2>
+                    <h2 class="h5 text-white fw-bold mb-3"><i class="fas fa-compass text-warning me-2"></i>Réalisations actuelles vs Objectifs du club</h2>
                     <div class="table-responsive">
                         <table class="table table-dark table-sm align-middle mb-0">
-                            <thead><tr class="text-info small"><th>Axe stratégique</th><th>État réel vérifié</th><th>Cible 2030</th></tr></thead>
+                            <thead><tr class="text-info small"><th>Axe stratégique</th><th>État réel vérifié</th><th>Cible du club</th></tr></thead>
                             <tbody class="small">
                                 <tr>
                                     <td>Innovation Lab (projets &amp; prototypes)</td>

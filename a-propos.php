@@ -39,7 +39,7 @@ try {
 }
 
 $cats_hist = cslmdb_categories_historique();
-$titre_page = "À propos & Vision 2030";
+$titre_page = "À propos & Vision du club";
 require_once 'includes/header.php';
 ?>
 
@@ -57,7 +57,7 @@ require_once 'includes/header.php';
         <p class="text-mono text-accent fw-bold mt-2">Observer. Imaginer. Construire. Partager.</p>
     </div>
 
-    <!-- Mission, Vision 2030 & Valeurs -->
+    <!-- Mission, Vision du club & Valeurs -->
     <div class="row g-4 mb-5">
         <div class="col-md-4">
             <div class="card-glass h-100 p-4">
@@ -71,9 +71,9 @@ require_once 'includes/header.php';
         <div class="col-md-4">
             <div class="card-glass h-100 p-4">
                 <div class="card-icon mb-3"><i class="fas fa-rocket"></i></div>
-                <h2 class="h4 text-white">Vision Sénégal 2030</h2>
+                <h2 class="h4 text-white">Vision du club</h2>
                 <p class="text-secondary small mb-0">
-                    Construire à partir de Nioro du Rip un pôle d'excellence de jeunes innovateurs scientifiques et technologiques capable de rayonner à l'échelle nationale à l'horizon 2030.
+                    Construire à partir de Nioro du Rip un pôle d'excellence de jeunes innovateurs scientifiques et technologiques capable de rayonner à l'échelle nationale.
                 </p>
             </div>
         </div>

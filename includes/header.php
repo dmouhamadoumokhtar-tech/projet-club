@@ -43,7 +43,7 @@ if (!$isAdmin && estConnecte() && !empty($_SESSION['utilisateur_id']) && isset($
 <?php
 $seo_descriptions = [
     'index'            => "Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB) à Nioro du Rip, Sénégal — Écosystème d'innovation scientifique et technologique, projets, Academy, challenges et réseau Alumni.",
-    'a-propos'         => "Découvrez l'histoire, la mission, les valeurs et la Vision 2030 du Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB) à Nioro du Rip.",
+    'a-propos'         => "Découvrez l'histoire, la mission, les valeurs et la vision du Club Scientifique du Lycée Maba Diakhou Ba (CSLMDB) à Nioro du Rip.",
     'projets'          => "Innovation Lab du CSLMDB : projets scientifiques, prototypes technologiques, recherche et équipes d'élèves innovateurs à Nioro du Rip.",
     'academy'          => "CSLMDB Academy : formations et ateliers en programmation, intelligence artificielle, robotique, sciences expérimentales et SIG.",
     'challenges'       => "Challenges scientifiques, quiz, olympiades internes et compétitions du Club Scientifique du Lycée Maba Diakhou Ba.",
@@ -290,7 +290,7 @@ $seo_google_verif = trim((string) (getenv('GOOGLE_SITE_VERIFICATION') ?: ''));
                                 Le Club
                             </a>
                             <ul class="dropdown-menu dropdown-menu-glass" aria-labelledby="navClubDropdown">
-                                <li><a class="dropdown-item <?php echo getClasseActive('a-propos', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>a-propos.php"><i class="fas fa-compass me-2 text-accent"></i>À propos &amp; Vision 2030</a></li>
+                                <li><a class="dropdown-item <?php echo getClasseActive('a-propos', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>a-propos.php"><i class="fas fa-compass me-2 text-accent"></i>À propos &amp; Vision du club</a></li>
                                 <li><a class="dropdown-item <?php echo getClasseActive('annuaire', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>annuaire.php"><i class="fas fa-address-book me-2 text-accent"></i>Annuaire des membres<?php if (!estConnecte()): ?> <i class="fas fa-lock ms-1 small opacity-75"></i><?php endif; ?></a></li>
                                 <li><a class="dropdown-item <?php echo getClasseActive('alumni', $page_active); ?>" href="<?php echo $prefixe_chemin; ?>alumni.php"><i class="fas fa-user-graduate me-2 text-accent"></i>Nos Alumni &amp; Histoire</a></li>
                                 <li><a class="dropdown-item <?php echo ($page_active === 'organisation' || $page_active === 'commission') ? 'active' : ''; ?>" href="<?php echo $prefixe_chemin; ?>organisation.php"><i class="fas fa-sitemap me-2 text-accent"></i>Organisation &amp; Commissions</a></li>

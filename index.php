@@ -151,7 +151,7 @@ require_once 'includes/header.php';
     <div class="hero-content">
         <div class="ecosystem-pill mb-3">
             <i class="fas fa-atom fa-spin"></i>
-            <span>NIORO DU RIP • VISION SÉNÉGAL 2030</span>
+            <span>NIORO DU RIP • VISION DU CLUB</span>
         </div>
         <h1 class="hero-title">
             CSLMDB <br>
@@ -324,12 +324,12 @@ require_once 'includes/header.php';
     <?php endif; ?>
 </section>
 
-<!-- 6. APPEL À PARTICIPATION & VISION 2030 -->
+<!-- 6. APPEL À PARTICIPATION & VISION DU CLUB -->
 <section class="container mb-5" style="margin-top: 90px;">
     <div class="card-glass p-4 p-md-5 text-center position-relative overflow-hidden">
         <div style="position: absolute; top: -50%; left: -20%; width: 500px; height: 500px; background: radial-gradient(circle, rgba(100,255,218,0.1) 0%, transparent 70%); border-radius: 50%; pointer-events: none;"></div>
         <div class="position-relative">
-            <span class="ecosystem-pill mb-3"><i class="fas fa-globe-africa"></i> AMBITION NATIONALE 2030</span>
+            <span class="ecosystem-pill mb-3"><i class="fas fa-globe-africa"></i> AMBITION DU CLUB</span>
             <h2 class="mb-3">Construisons l'innovation scientifique depuis <span class="text-accent">Nioro du Rip</span></h2>
             <p class="lead text-secondary mb-4 mx-auto" style="max-width: 780px;">
                 Élèves du lycée, professeurs encadreurs, anciens membres ou partenaires institutionnels : contribuez au développement d'une communauté d'innovateurs ancrée dans la rigueur scientifique.
