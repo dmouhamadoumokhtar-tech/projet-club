@@ -673,6 +673,18 @@ a:hover {
     transform: translateY(0);
 }
 
+.hero-person.is-reading .hero-person-info {
+    background: linear-gradient(to top, rgba(2, 12, 27, 0.98), rgba(2, 12, 27, 0.82));
+}
+
+.hero-person.is-reading .hero-person-message {
+    -webkit-line-clamp: unset;
+    max-height: 42vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+
 @media (max-width: 991.98px) {
     .hero-people-stage {
         grid-template-columns: 1fr 1fr;
@@ -709,6 +721,12 @@ a:hover {
 
     .hero-person-message {
         display: none;
+    }
+
+    .hero-person.is-reading .hero-person-message {
+        display: -webkit-box;
+        -webkit-line-clamp: unset;
+        max-height: 18vh;
     }
 }
 
@@ -764,6 +782,16 @@ a:hover {
 
     .hero-person-message {
         display: none;
+    }
+
+    .hero-person.is-reading .hero-person-frame {
+        height: clamp(250px, 38vh, 330px);
+    }
+
+    .hero-person.is-reading .hero-person-message {
+        display: -webkit-box;
+        -webkit-line-clamp: unset;
+        max-height: 16vh;
     }
 }
 

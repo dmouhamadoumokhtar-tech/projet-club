@@ -359,6 +359,24 @@ document.addEventListener('DOMContentLoaded', function() {
         const message = container.querySelector('.hero-person-message');
         let index = 0;
         let timer = null;
+        let transitionTimer = null;
+
+        const clearTimer = () => {
+            if (timer) {
+                window.clearInterval(timer);
+                timer = null;
+            }
+        };
+
+        const startTimer = () => {
+            clearTimer();
+            if (!reducedMotion && people.length > 1) {
+                timer = window.setInterval(() => {
+                    index = (index + 1) % people.length;
+                    show(index);
+                }, intervalMs);
+            }
+        };
 
         const show = (nextIndex) => {
             const person = people[nextIndex];
@@ -366,7 +384,8 @@ document.addEventListener('DOMContentLoaded', function() {
             container.classList.remove('is-entering');
             container.classList.add('is-leaving');
 
-            window.setTimeout(() => {
+            window.clearTimeout(transitionTimer);
+            transitionTimer = window.setTimeout(() => {
                 image.src = person.url;
                 image.alt = person.nom || 'Membre du CSLMDB';
                 name.textContent = person.nom || '';
@@ -381,19 +400,24 @@ document.addEventListener('DOMContentLoaded', function() {
             }, reducedMotion ? 0 : 420);
         };
 
-        if (!reducedMotion && people.length > 1) {
-            timer = window.setInterval(() => {
-                index = (index + 1) % people.length;
-                show(index);
-            }, intervalMs);
-            container.addEventListener('mouseenter', () => window.clearInterval(timer));
-            container.addEventListener('mouseleave', () => {
-                timer = window.setInterval(() => {
-                    index = (index + 1) % people.length;
-                    show(index);
-                }, intervalMs);
-            });
-        }
+        startTimer();
+
+        container.addEventListener('mouseenter', clearTimer);
+        container.addEventListener('mouseleave', startTimer);
+        container.addEventListener('focusin', clearTimer);
+        container.addEventListener('focusout', startTimer);
+        container.addEventListener('pointerdown', () => {
+            clearTimer();
+            container.classList.add('is-reading');
+        });
+        container.addEventListener('pointerup', () => {
+            container.classList.remove('is-reading');
+            startTimer();
+        });
+        container.addEventListener('pointercancel', () => {
+            container.classList.remove('is-reading');
+            startTimer();
+        });
     }
 
     installHeroRotator('[data-hero-people="bureau"]', bureauPeople, 2600);
