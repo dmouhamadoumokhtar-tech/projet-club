@@ -593,6 +593,57 @@ a:hover {
 }
 
 @media (min-width: 992px) {
+    #hero-canvas-container .hero-person-frame {
+        width: 250px;
+    }
+
+    #hero-canvas-container .hero-person {
+        width: 250px;
+    }
+
+    #hero-canvas-container .hero-content {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: min(48vw, 620px);
+        max-width: 620px;
+        padding: 0 18px;
+        transform: translate(-50%, -50%);
+    }
+
+    .hero-people-stage {
+        grid-template-columns: minmax(220px, 250px) minmax(420px, 1fr) minmax(220px, 250px);
+    }
+
+    .hero-person-left,
+    .hero-person-right {
+        position: relative;
+        z-index: 2;
+    }
+
+    .hero-person-left {
+        left: 0;
+    }
+
+    .hero-person-right {
+        right: 0;
+    }
+
+    #hero-canvas-container .hero-title {
+        font-size: clamp(3rem, 4.2vw, 4.2rem);
+        line-height: 1.05;
+        white-space: nowrap;
+    }
+
+    #hero-canvas-container .hero-subtitle {
+        max-width: 530px;
+        font-size: 1.15rem;
+    }
+
+    .hero-person-frame {
+        height: clamp(340px, 46vh, 430px);
+    }
+
     #hero-canvas-container .hero-title {
         font-size: clamp(3rem, 4.2vw, 4.2rem);
         line-height: 1.05;
