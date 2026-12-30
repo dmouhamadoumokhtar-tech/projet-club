@@ -12,7 +12,10 @@
     },
     {
       "src": "^/css/(.*)$",
-      "dest": "/css/$1"
+      "dest": "/css/$1",
+      "headers": {
+        "cache-control": "no-cache, no-store, must-revalidate"
+      }
     },
     {
       "src": "^/js/(.*)$",
