@@ -40,53 +40,56 @@ try {
     $hero_photos_bureau = [];
     $hero_photos_alumni = [];
 
-    $resB = $mysqli->query("
-        SELECT b.nom_complet, b.poste, b.photo, m.prenom AS membre_prenom, m.nom AS membre_nom, m.photo AS membre_photo
-        FROM bureaux_mandats b
-        LEFT JOIN membres m ON m.id = b.membre_id
-        WHERE b.est_actuel = 1
-        ORDER BY b.ordre_affichage ASC, b.id ASC
-        LIMIT 24
-    ");
-    if ($resB) {
-        while ($rb = $resB->fetch_assoc()) {
-            $urlB = cslmdb_resoudre_photo_profil('bureau', $rb['photo'] ?? null, $rb['membre_photo'] ?? null);
-            if ($urlB !== '' && stripos($urlB, 'default-avatar') === false) {
-                $nomBureau = trim((string) ($rb['nom_complet'] ?? ''));
-                if ($nomBureau === '') {
-                    $nomBureau = trim((string) ($rb['membre_prenom'] ?? '') . ' ' . (string) ($rb['membre_nom'] ?? ''));
+    try {
+        $resB = $mysqli->query("
+            SELECT b.nom_complet, b.poste, b.photo, m.photo AS membre_photo
+            FROM bureaux_mandats b
+            LEFT JOIN membres m ON m.id = b.membre_id
+            ORDER BY b.est_actuel DESC, b.ordre_affichage ASC, b.id ASC
+            LIMIT 24
+        ");
+        if ($resB) {
+            while ($rb = $resB->fetch_assoc()) {
+                $urlB = cslmdb_resoudre_photo_profil('bureau', $rb['photo'] ?? null, $rb['membre_photo'] ?? null);
+                if ($urlB !== '' && stripos($urlB, 'default-avatar') === false) {
+                    $hero_photos_bureau[] = [
+                        'url'   => $urlB,
+                        'nom'   => trim((string) ($rb['nom_complet'] ?? 'Membre du Bureau')),
+                        'label' => trim((string) ($rb['poste'] ?? 'Bureau')),
+                        'type'  => 'Bureau',
+                    ];
                 }
-                $hero_photos_bureau[] = [
-                    'url'   => $urlB,
-                    'nom'   => $nomBureau,
-                    'label' => trim((string) ($rb['poste'] ?? 'Bureau')),
-                    'type'  => 'Bureau',
-                ];
             }
         }
+    } catch (Throwable $eB) {
+        error_log('CSLMDB hero bureau photos error: ' . $eB->getMessage());
     }
 
-    $resA = $mysqli->query("
-        SELECT a.prenom, a.nom, a.promotion, a.ancienne_fonction, a.photo, m.photo AS membre_photo
-        FROM alumni_profiles a
-        LEFT JOIN membres m ON m.id = a.membre_id
-        WHERE a.statut = 'valide' AND COALESCE(a.afficher_photo, 1) = 1
-        ORDER BY a.mis_en_avant DESC, a.promotion DESC, a.id DESC
-        LIMIT 24
-    ");
-    if ($resA) {
-        while ($ra = $resA->fetch_assoc()) {
-            $urlA = cslmdb_resoudre_photo_profil('alumni', $ra['photo'] ?? null, $ra['membre_photo'] ?? null);
-            if ($urlA !== '' && stripos($urlA, 'default-avatar') === false) {
-                $promoTxt = !empty($ra['promotion']) ? ('Promo ' . $ra['promotion']) : (!empty($ra['ancienne_fonction']) ? $ra['ancienne_fonction'] : 'Alumni');
-                $hero_photos_alumni[] = [
-                    'url'   => $urlA,
-                    'nom'   => trim(($ra['prenom'] ?? '') . ' ' . ($ra['nom'] ?? '')),
-                    'label' => $promoTxt,
-                    'type'  => 'Alumni',
-                ];
+    try {
+        $resA = $mysqli->query("
+            SELECT a.prenom, a.nom, a.promotion, a.ancienne_fonction, a.photo, m.photo AS membre_photo
+            FROM alumni_profiles a
+            LEFT JOIN membres m ON m.id = a.membre_id
+            WHERE a.statut = 'valide' AND COALESCE(a.afficher_photo, 1) = 1
+            ORDER BY a.mis_en_avant DESC, a.promotion DESC, a.id DESC
+            LIMIT 24
+        ");
+        if ($resA) {
+            while ($ra = $resA->fetch_assoc()) {
+                $urlA = cslmdb_resoudre_photo_profil('alumni', $ra['photo'] ?? null, $ra['membre_photo'] ?? null);
+                if ($urlA !== '' && stripos($urlA, 'default-avatar') === false) {
+                    $promoTxt = !empty($ra['promotion']) ? ('Promo ' . $ra['promotion']) : (!empty($ra['ancienne_fonction']) ? $ra['ancienne_fonction'] : 'Alumni');
+                    $hero_photos_alumni[] = [
+                        'url'   => $urlA,
+                        'nom'   => trim(($ra['prenom'] ?? '') . ' ' . ($ra['nom'] ?? '')),
+                        'label' => $promoTxt,
+                        'type'  => 'Alumni',
+                    ];
+                }
             }
         }
+    } catch (Throwable $eA) {
+        error_log('CSLMDB hero alumni photos error: ' . $eA->getMessage());
     }
 } catch (Throwable $e) {
     error_log('CSLMDB index ecosystem load error: ' . $e->getMessage());
