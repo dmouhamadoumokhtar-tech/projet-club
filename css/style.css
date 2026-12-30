@@ -493,6 +493,10 @@ a:hover {
     .hero-mosaic-track {
         gap: 24px;
     }
+
+    .hero-content {
+        width: min(100% - 36px, 560px);
+    }
 }
 
 @media (max-width: 575.98px) {
@@ -551,22 +555,31 @@ a:hover {
     inset: 0;
     z-index: 2;
     display: grid;
-    grid-template-columns: minmax(260px, 1fr) minmax(420px, 900px) minmax(260px, 1fr);
+    grid-template-columns: minmax(240px, 320px) minmax(420px, 1fr) minmax(240px, 320px);
     align-items: center;
-    gap: clamp(18px, 2vw, 42px);
-    padding: 34px clamp(28px, 4vw, 72px);
+    gap: clamp(18px, 2vw, 32px);
+    padding: 34px clamp(24px, 3vw, 52px);
     pointer-events: none;
 }
 
 .hero-person {
     position: relative;
-    width: min(100%, 340px);
+    width: min(100%, 320px);
     justify-self: start;
     pointer-events: auto;
 }
 
+.hero-person-left {
+    grid-column: 1;
+}
+
 .hero-person-right {
+    grid-column: 3;
     justify-self: end;
+}
+
+.hero-content {
+    width: min(100% - 40px, 620px);
 }
 
 .hero-person-kicker {
@@ -696,6 +709,11 @@ a:hover {
 
     .hero-person {
         width: min(100%, 270px);
+    }
+
+    .hero-person-left,
+    .hero-person-right {
+        grid-column: auto;
     }
 
     .hero-person-frame {
