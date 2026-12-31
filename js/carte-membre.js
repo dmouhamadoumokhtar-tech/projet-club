@@ -45,7 +45,7 @@
     /**
      * Charge une image de manière asynchrone pour le rendu Canvas HD.
      */
-    function loadImage(src, fallbackSrc) {
+    function loadImage(src) {
         return new Promise((resolve) => {
             if (!src) {
                 resolve(null);
@@ -53,16 +53,7 @@
             }
             const img = new Image();
             img.onload = () => resolve(img);
-            img.onerror = () => {
-                if (!fallbackSrc || fallbackSrc === src) {
-                    resolve(null);
-                    return;
-                }
-                const fallback = new Image();
-                fallback.onload = () => resolve(fallback);
-                fallback.onerror = () => resolve(null);
-                fallback.src = fallbackSrc;
-            };
+            img.onerror = () => resolve(null);
             img.src = src;
         });
     }
@@ -223,7 +214,7 @@
 
         const [logoImg, photoImg] = await Promise.all([
             loadImage(cardData.logoUrl),
-            side === 'recto' ? loadImage(cardData.photoProxyUrl || cardData.photoUrl, cardData.photoUrl) : Promise.resolve(null)
+            side === 'recto' ? loadImage(cardData.photoProxyUrl || cardData.photoUrl) : Promise.resolve(null)
         ]);
 
         // Découpe coins arrondis
@@ -578,6 +569,9 @@
 
     async function downloadPNG(cardData) {
         const blob = await renderPngBlob(cardData);
+        if (!blob) {
+            throw new Error('Impossible de créer le fichier PNG de la carte.');
+        }
         const url = URL.createObjectURL(blob);
         const safeNum = (cardData.numeroMembre || 'membre').replace(/[^a-zA-Z0-9_-]/g, '');
         const link = document.createElement('a');
