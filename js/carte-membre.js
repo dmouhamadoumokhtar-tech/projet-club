@@ -58,6 +58,33 @@
         });
     }
 
+    function loadImageAsBlob(src) {
+        return fetch(src, { credentials: 'same-origin', cache: 'no-store' })
+            .then((response) => {
+                if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) {
+                    throw new Error('Photo proxy did not return an image.');
+                }
+                if (/assets\/default-avatar\.svg(?:$|\?)/i.test(response.url)) {
+                    throw new Error('Photo proxy returned the default avatar.');
+                }
+                return response.blob();
+            })
+            .then((blob) => new Promise((resolve, reject) => {
+                const objectUrl = URL.createObjectURL(blob);
+                const img = new Image();
+                img.onload = () => {
+                    URL.revokeObjectURL(objectUrl);
+                    resolve(img);
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(objectUrl);
+                    reject(new Error('Unable to decode photo.'));
+                };
+                img.src = objectUrl;
+            }))
+            .catch(() => null);
+    }
+
     function roundRectPath(ctx, x, y, w, h, r) {
         const radius = Math.min(r, w / 2, h / 2);
         ctx.beginPath();
@@ -214,7 +241,11 @@
 
         const [logoImg, photoImg] = await Promise.all([
             loadImage(cardData.logoUrl),
-            side === 'recto' ? loadImage(cardData.photoProxyUrl || cardData.photoUrl) : Promise.resolve(null)
+            side === 'recto'
+                ? (cardData.photoProxyUrl
+                    ? loadImageAsBlob(cardData.photoProxyUrl)
+                    : loadImage(cardData.photoUrl))
+                : Promise.resolve(null)
         ]);
 
         // Découpe coins arrondis
