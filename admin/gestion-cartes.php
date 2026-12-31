@@ -546,7 +546,7 @@ require_once '../includes/header.php';
 </div>
 
 <script src="../js/qrcode-gen.js"></script>
-<script src="../js/carte-membre.js?v=20261231g"></script>
+<script src="../js/carte-membre.js?v=20261231h"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
 const CSLMDB_CARDS_DATA = <?php echo json_encode($payloads_js, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
@@ -649,9 +649,10 @@ async function telechargerLotCartesZip(format) {
                 : await window.CSLMDBCard.renderPdfBlob(data);
             zip.file(baseName + '.' + ext, blob);
 
-            if (inclurePhotos && data.hasPhoto && data.photoUrl) {
+            if (inclurePhotos && data.hasPhoto) {
                 try {
-                    const resp = await fetch(data.photoUrl, { credentials: 'same-origin' });
+                    const photoSource = data.photoProxyUrl || data.photoUrl;
+                    const resp = await fetch(photoSource, { credentials: 'same-origin', cache: 'no-store' });
                     if (resp.ok) {
                         const pBlob = await resp.blob();
                         const pExt = (pBlob.type && pBlob.type.indexOf('png') !== -1) ? 'png' : ((pBlob.type && pBlob.type.indexOf('webp') !== -1) ? 'webp' : 'jpg');
