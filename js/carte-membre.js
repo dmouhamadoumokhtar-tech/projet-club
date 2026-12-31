@@ -54,7 +54,16 @@
             const img = new Image();
             img.crossOrigin = 'anonymous';
             img.onload = () => resolve(img);
-            img.onerror = () => resolve(null);
+            img.onerror = () => {
+                if (src.indexOf('media-photo.php?') !== -1) {
+                    const fallback = new Image();
+                    fallback.onload = () => resolve(fallback);
+                    fallback.onerror = () => resolve(null);
+                    fallback.src = src + '&fallback=1';
+                } else {
+                    resolve(null);
+                }
+            };
             img.src = src;
         });
     }

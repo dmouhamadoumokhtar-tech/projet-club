@@ -76,11 +76,19 @@ if (!preg_match('#^https?://#i', $photo)) {
 }
 
 // URL distante autorisée (Vercel Blob du projet uniquement — anti-SSRF)
-$prefixe_blob = blob_actif() ? blob_url_prefix() : 'https://';
 $host = strtolower((string) parse_url($photo, PHP_URL_HOST));
 if (!preg_match('/\.public\.blob\.vercel-storage\.com$/', $host)) {
     http_response_code(403);
     exit;
+}
+
+if (blob_actif()) {
+    $prefixe_attendu = strtolower(rtrim(blob_url_prefix(), '/'));
+    $origine_attendue = strtolower((string) parse_url($prefixe_attendu, PHP_URL_HOST));
+    if ($host !== $origine_attendue) {
+        http_response_code(403);
+        exit;
+    }
 }
 
 $ch = curl_init($photo);
