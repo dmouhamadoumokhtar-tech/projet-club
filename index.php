@@ -98,6 +98,13 @@ try {
 
 $hero_a_photos = (!empty($hero_photos_bureau) || !empty($hero_photos_alumni));
 
+$timezone_fetes = new DateTimeZone('Africa/Dakar');
+$maintenant_fetes = new DateTimeImmutable('now', $timezone_fetes);
+$annee_fetes = (int) $maintenant_fetes->format('Y');
+$debut_fetes = new DateTimeImmutable($annee_fetes . '-12-31 00:00:00', $timezone_fetes);
+$fin_fetes = new DateTimeImmutable(($annee_fetes + 1) . '-01-02 00:00:00', $timezone_fetes);
+$afficher_banniere_fetes = $maintenant_fetes >= $debut_fetes && $maintenant_fetes < $fin_fetes;
+
 $titre_page = "CSLMDB — Science & Innovation Ecosystem";
 require_once 'includes/header.php';
 ?>
@@ -105,6 +112,16 @@ require_once 'includes/header.php';
 <!-- 1. HERO SECTION AVEC CANVAS 3D + GALERIE ANIMÉE BUREAU & ALUMNI -->
 <section id="hero-canvas-container">
     <canvas id="bg-canvas"></canvas>
+    <?php if ($afficher_banniere_fetes): ?>
+    <div class="hero-holiday-banner" role="status" aria-live="polite">
+        <span class="hero-holiday-icon"><i class="fas fa-gift"></i></span>
+        <p>
+            <strong>Joyeuses fêtes de fin d’année</strong>
+            <span>Le Club Scientifique vous souhaite de joyeuses fêtes de fin d’année. Activités suspendues du 31 décembre au 2 janvier à 00 h.</span>
+        </p>
+        <a href="#hero-canvas-container" class="btn btn-sm rounded-pill">Bonne année au CSLMDB</a>
+    </div>
+    <?php endif; ?>
     <?php if ($hero_a_photos): ?>
     <div class="hero-people-stage" aria-label="Membres du bureau et Alumni du CSLMDB">
         <div class="hero-person hero-person-left" data-hero-people="bureau">
