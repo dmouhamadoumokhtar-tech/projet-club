@@ -45,7 +45,7 @@
     /**
      * Charge une image de manière asynchrone pour le rendu Canvas HD.
      */
-    function loadImage(src) {
+    function loadImage(src, fallbackSrc) {
         return new Promise((resolve) => {
             if (!src) {
                 resolve(null);
@@ -55,14 +55,15 @@
             img.crossOrigin = 'anonymous';
             img.onload = () => resolve(img);
             img.onerror = () => {
-                if (src.indexOf('media-photo.php?') !== -1) {
-                    const fallback = new Image();
-                    fallback.onload = () => resolve(fallback);
-                    fallback.onerror = () => resolve(null);
-                    fallback.src = src + '&fallback=1';
-                } else {
+                if (!fallbackSrc || fallbackSrc === src) {
                     resolve(null);
+                    return;
                 }
+                const fallback = new Image();
+                fallback.crossOrigin = 'anonymous';
+                fallback.onload = () => resolve(fallback);
+                fallback.onerror = () => resolve(null);
+                fallback.src = fallbackSrc;
             };
             img.src = src;
         });
@@ -224,7 +225,7 @@
 
         const [logoImg, photoImg] = await Promise.all([
             loadImage(cardData.logoUrl),
-            side === 'recto' ? loadImage(cardData.photoUrl) : Promise.resolve(null)
+            side === 'recto' ? loadImage(cardData.photoUrl, cardData.photoProxyUrl) : Promise.resolve(null)
         ]);
 
         // Découpe coins arrondis

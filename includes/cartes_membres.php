@@ -792,11 +792,9 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
         $photo_url = cslmdb_url_photo_membre($row['photo'] ?? null, $prefixe);
         $profile_type = cslmdb_normaliser_profile_type($row['profile_type'] ?? 'eleve');
 
-        // Si la photo est stockée sur un domaine externe (ex. Vercel Blob), passer par le proxy same-origin
-        // afin que le rendu Canvas / PDF ne soit jamais bloqué par CORS.
-        $photo_canvas_url = $photo_url;
-        if ($photo_url && preg_match('#^https?://#i', $photo_url) && !empty($row['token_verification'])) {
-            $photo_canvas_url = $prefixe . 'media-photo.php?t=' . rawurlencode($row['token_verification']);
+        $photo_proxy_url = '';
+        if ($photo_url && !empty($row['token_verification'])) {
+            $photo_proxy_url = $prefixe . 'media-photo.php?t=' . rawurlencode($row['token_verification']);
         }
 
         return [
@@ -818,7 +816,8 @@ if (!function_exists('cslmdb_assurer_schema_cartes')) {
             'dateExpiration'   => !empty($row['date_expiration']) ? date('d/m/Y', strtotime($row['date_expiration'])) : '',
             'dateReedition'    => !empty($row['date_reedition']) ? date('d/m/Y', strtotime($row['date_reedition'])) : '',
             'nbReeditions'     => (int) ($row['nb_reeditions'] ?? 0),
-            'photoUrl'         => $photo_canvas_url ?: ($prefixe . 'assets/default-avatar.svg'),
+            'photoUrl'         => $photo_url ?: ($prefixe . 'assets/default-avatar.svg'),
+            'photoProxyUrl'    => $photo_proxy_url,
             'hasPhoto'         => $photo_url !== null,
             'logoUrl'          => $prefixe . 'assets/logo-cslmdb.png',
             'verificationUrl'  => !empty($row['token_verification']) ? cslmdb_url_verification_carte($row['token_verification']) : '',
