@@ -52,7 +52,6 @@
                 return;
             }
             const img = new Image();
-            img.crossOrigin = 'anonymous';
             img.onload = () => resolve(img);
             img.onerror = () => {
                 if (!fallbackSrc || fallbackSrc === src) {
@@ -60,7 +59,6 @@
                     return;
                 }
                 const fallback = new Image();
-                fallback.crossOrigin = 'anonymous';
                 fallback.onload = () => resolve(fallback);
                 fallback.onerror = () => resolve(null);
                 fallback.src = fallbackSrc;
@@ -225,7 +223,7 @@
 
         const [logoImg, photoImg] = await Promise.all([
             loadImage(cardData.logoUrl),
-            side === 'recto' ? loadImage(cardData.photoUrl, cardData.photoProxyUrl) : Promise.resolve(null)
+            side === 'recto' ? loadImage(cardData.photoProxyUrl || cardData.photoUrl, cardData.photoUrl) : Promise.resolve(null)
         ]);
 
         // Découpe coins arrondis

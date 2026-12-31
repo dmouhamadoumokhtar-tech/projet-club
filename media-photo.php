@@ -67,7 +67,7 @@ if (!preg_match('#^https?://#i', $photo)) {
         if ($telecharger) {
             header('Content-Disposition: attachment; filename="photo-' . $slugPhoto . '.' . $ext . '"');
         }
-        header('Cache-Control: private, max-age=3600');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
         readfile($chemin);
         exit;
     }
