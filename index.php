@@ -109,6 +109,13 @@ $titre_page = "CSLMDB — Science & Innovation Ecosystem";
 require_once 'includes/header.php';
 ?>
 
+<noscript>
+    <style>
+        #hero-canvas-container { min-height: 85vh; }
+        .hero-person-image { opacity: 1; }
+    </style>
+</noscript>
+
 <!-- 1. HERO SECTION AVEC CANVAS 3D + GALERIE ANIMÉE BUREAU & ALUMNI -->
 <section id="hero-canvas-container">
     <canvas id="bg-canvas"></canvas>

@@ -14,7 +14,7 @@
       "src": "^/css/(.*)$",
       "dest": "/css/$1",
       "headers": {
-        "cache-control": "no-cache, no-store, must-revalidate"
+        "cache-control": "no-cache, no-store, must-revalidate, max-age=0"
       }
     },
     {
