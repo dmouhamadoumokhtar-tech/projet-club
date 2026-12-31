@@ -71,6 +71,7 @@ if (!preg_match('#^https?://#i', $photo)) {
         readfile($chemin);
         exit;
     }
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     header('Location: assets/default-avatar.svg');
     exit;
 }
@@ -80,15 +81,6 @@ $host = strtolower((string) parse_url($photo, PHP_URL_HOST));
 if (!preg_match('/\.public\.blob\.vercel-storage\.com$/', $host)) {
     http_response_code(403);
     exit;
-}
-
-if (blob_actif()) {
-    $prefixe_attendu = strtolower(rtrim(blob_url_prefix(), '/'));
-    $origine_attendue = strtolower((string) parse_url($prefixe_attendu, PHP_URL_HOST));
-    if ($host !== $origine_attendue) {
-        http_response_code(403);
-        exit;
-    }
 }
 
 $ch = curl_init($photo);
@@ -113,4 +105,5 @@ if ($code === 200 && $data !== false && strpos($ctype, 'image/') === 0) {
     exit;
 }
 
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Location: assets/default-avatar.svg');
