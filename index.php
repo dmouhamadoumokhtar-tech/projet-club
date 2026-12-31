@@ -117,7 +117,7 @@ require_once 'includes/header.php';
         <span class="hero-holiday-icon"><i class="fas fa-gift"></i></span>
         <p>
             <strong>Joyeuses fêtes de fin d’année</strong>
-            <span>Le Club Scientifique vous souhaite de joyeuses fêtes de fin d’année. Activités suspendues du 31 décembre au 2 janvier à 00 h.</span>
+            <span>Le Club Scientifique vous souhaite de joyeuses fêtes de fin d’année.</span>
         </p>
         <a href="#hero-canvas-container" class="btn btn-sm rounded-pill">Bonne année au CSLMDB</a>
     </div>
